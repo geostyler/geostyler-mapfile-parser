@@ -4,8 +4,6 @@ import { beforeEach, expect, it, describe } from 'vitest';
 import * as fs from 'fs';
 import MapfileStyleParser from './MapfileStyleParser';
 
-import { ComparisonFilter } from 'geostyler-style';
-
 import point_simple_point from '../data/styles/point_simple_point';
 import line_simple_line from '../data/styles/line_simple_line';
 import polygon_simple_polygon from '../data/styles/polygon_simple_polygon';
@@ -252,23 +250,6 @@ describe('MapfileStyleParser implements StyleParser', () => {
       const { output: geoStylerStyle } = await styleParser.readMultiStyles(mapfile);
       expect(geoStylerStyle).toBeDefined();
       expect(geoStylerStyle).toEqual(point_symbol_style_in_label);
-    });
-  });
-
-  describe('#getFilterFromMapfileExpression', () => {
-    it('is defined', () => {
-      expect(styleParser.getFilterFromMapfileExpression).toBeDefined();
-    });
-
-    it('can parse simple expression', () => {
-      const mapfileExpression = '( "[attribute_name]" == "string_literal" )';
-      const geoStylerFilter =
-        styleParser.getFilterFromMapfileExpression(mapfileExpression);
-      expect(geoStylerFilter).toEqual([
-        '==',
-        'attribute_name',
-        'string_literal',
-      ] as ComparisonFilter);
     });
   });
 

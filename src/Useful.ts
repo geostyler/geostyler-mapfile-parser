@@ -152,3 +152,49 @@ export function isCross(points: number[]): boolean {
 
   return true;
 }
+
+/**
+ * Removes the keys with an undefined value, so that tests can compare objects with toEqual.
+ *
+ * @param {T} object The object.
+ * @return {T} The object without the undefined values.
+ */
+export function removeUndefined<T extends object>(object: T): T {
+  return Object.fromEntries(
+    Object.entries(object).filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
+/**
+ * Returns the value when it is one of the allowed literal strings.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @param {T[]} allowed The allowed values.
+ * @return {T | undefined} The value, or undefined when it is not allowed.
+ */
+export function ifAllowed<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+): T | undefined {
+  return allowed.includes(value as T) ? (value as T) : undefined;
+}
+
+/**
+ * Returns the value when it is a literal number. A GeoStyler function is not supported yet.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @return {number | undefined} The number.
+ */
+export function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * Returns the value when it is a literal string. A GeoStyler function is not supported yet.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @return {string | undefined} The string.
+ */
+export function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}

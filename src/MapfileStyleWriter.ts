@@ -6,6 +6,7 @@ import {
   MapfileLayerOutput,
   MapfileStyleOutput,
 } from './mapfile2js/mapfileTypes';
+import { asNumber, asString, ifAllowed, removeUndefined } from './Useful';
 
 // Allowed values for line caps and joins in Mapfile.
 const CAPS: readonly MapfileLineCap[] = ['butt', 'round', 'square'];
@@ -113,50 +114,4 @@ export function toMapfileColor(
   }
   const alphaHex = alphaByte.toString(16).padStart(2, '0');
   return `${hex}${alphaHex}`.toUpperCase();
-}
-
-/**
- * Removes the keys with an undefined value, so that tests can compare objects with toEqual.
- *
- * @param {T} object The object.
- * @return {T} The object without the undefined values.
- */
-function removeUndefined<T extends object>(object: T): T {
-  return Object.fromEntries(
-    Object.entries(object).filter(([, value]) => value !== undefined),
-  ) as T;
-}
-
-/**
- * Returns the value when it is one of the allowed literal strings.
- *
- * @param {unknown} value The GeoStyler value.
- * @param {T[]} allowed The allowed values.
- * @return {T | undefined} The value, or undefined when it is not allowed.
- */
-function ifAllowed<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-): T | undefined {
-  return allowed.includes(value as T) ? (value as T) : undefined;
-}
-
-/**
- * Returns the value when it is a literal number. A GeoStyler function is not supported yet.
- *
- * @param {unknown} value The GeoStyler value.
- * @return {number | undefined} The number.
- */
-function asNumber(value: unknown): number | undefined {
-  return typeof value === 'number' ? value : undefined;
-}
-
-/**
- * Returns the value when it is a literal string. A GeoStyler function is not supported yet.
- *
- * @param {unknown} value The GeoStyler value.
- * @return {string | undefined} The string.
- */
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
 }
