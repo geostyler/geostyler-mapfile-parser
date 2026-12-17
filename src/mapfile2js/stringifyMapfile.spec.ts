@@ -47,12 +47,12 @@ describe('stringifyMapfileLayer', () => {
     expect(text).toContain('      PATTERN 5 2 END\n      INITIALGAP 6\n    END\n');
   });
 
-  it('writes the SYMBOL name in quotes, then SIZE and OFFSET', () => {
+  it('writes the SYMBOL name in quotes, then SIZE, ANGLE and OFFSET', () => {
     const text = stringifyMapfileLayer({
-      classes: [{ styles: [{ symbol: 'circle', size: 8, offset: [2, -3] }] }],
+      classes: [{ styles: [{ symbol: 'circle', size: 8, angle: -45, offset: [2, -3] }] }],
     });
     expect(text).toContain(
-      '      SYMBOL "circle"\n      SIZE 8\n      OFFSET 2 -3\n    END\n',
+      '      SYMBOL "circle"\n      SIZE 8\n      ANGLE -45\n      OFFSET 2 -3\n    END\n',
     );
   });
 

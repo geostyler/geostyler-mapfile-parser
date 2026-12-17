@@ -149,6 +149,7 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
  * - The size is the full height of the symbol, so it is twice the radius.
  * - Opacity is the product of the fill or stroke opacity and the overall opacity.
  * - A stroke with a width of 0 gives no outline.
+ * - The angle has the opposite sign, because GeoStyler rotates clockwise and MapServer counter-clockwise.
  *
  * @param {MarkSymbolizer} mark The GeoStyler Mark symbolizer.
  * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the shape is not supported.
@@ -174,9 +175,13 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
   // Only set WIDTH if there is an outline color.
   const width = outlinecolor ? strokeWidth : undefined;
 
+  // MapServer does not load a mapfile with an ANGLE above 360 or below -360.
+  const rotate = (asNumber(mark.rotate) ?? 0) % 360;
+  const angle = rotate ? -rotate : undefined;
+
   const offset = toMapfileOffset(mark.offset);
 
-  return removeUndefined({ color, outlinecolor, width, symbol, size, offset });
+  return removeUndefined({ color, outlinecolor, width, symbol, size, angle, offset });
 }
 
 /**

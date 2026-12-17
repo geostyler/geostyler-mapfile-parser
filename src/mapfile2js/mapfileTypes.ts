@@ -228,6 +228,7 @@ export interface MapfileStyleOutput {
   initialgap?: number;
   symbol?: MapfileSymbolName;
   size?: number;
+  angle?: number;
   offset?: [number, number];
 }
 

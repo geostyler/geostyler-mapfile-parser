@@ -319,5 +319,16 @@ describe('MapfileStyleWriter', () => {
       const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'circle', offset };
       expect(markToMapfileStyle(mark)).not.toHaveProperty('offset');
     });
+
+    it.each([
+      { rotate: 45, angle: -45 },
+      { rotate: -30, angle: 30 },
+      { rotate: 405, angle: -45 },
+      { rotate: 0, angle: undefined },
+      { rotate: 360, angle: undefined },
+    ])('converts rotate $rotate to angle $angle', ({ rotate, angle }) => {
+      const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'triangle', rotate };
+      expect(markToMapfileStyle(mark)?.angle).toEqual(angle);
+    });
   });
 });
