@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { FillSymbolizer, LineSymbolizer, Rule, Style } from 'geostyler-style';
+import {
+  FillSymbolizer,
+  LineSymbolizer,
+  MarkSymbolizer,
+  Rule,
+  Style,
+} from 'geostyler-style';
 import {
   fillToMapfileStyle,
   lineToMapfileStyle,
+  markToMapfileStyle,
   ruleToMapfileClass,
   styleToMapfileLayer,
+  symbolizerToMapfileStyles,
 } from './MapfileStyleWriter';
 
 describe('MapfileStyleWriter', () => {
@@ -34,6 +42,14 @@ describe('MapfileStyleWriter', () => {
         { color: '#000000', width: 6, linecap: 'butt', linejoin: 'miter' },
         { color: '#FFFFFF', width: 4, linecap: 'butt', linejoin: 'miter' },
       ]);
+    });
+  });
+
+  describe('#symbolizerToMapfileStyles', () => {
+    it('writes no STYLE for a Mark with a shape that is not supported', () => {
+      expect(symbolizerToMapfileStyles({ kind: 'Mark', wellKnownName: 'star' })).toEqual(
+        [],
+      );
     });
   });
 
@@ -209,6 +225,21 @@ describe('MapfileStyleWriter', () => {
     it('writes no initialgap without a dasharray', () => {
       const line: LineSymbolizer = { kind: 'Line', dashOffset: 1 };
       expect(lineToMapfileStyle(line)).not.toHaveProperty('initialgap');
+    });
+  });
+
+  describe('#markToMapfileStyle', () => {
+    it.each(['circle', 'square', 'triangle'] as const)(
+      'converts the shape %s to the symbol name',
+      (wellKnownName) => {
+        const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName, radius: 4 };
+        expect(markToMapfileStyle(mark)).toEqual({ symbol: wellKnownName, size: 8 });
+      },
+    );
+
+    it('writes size 6 when there is no radius', () => {
+      const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'circle' };
+      expect(markToMapfileStyle(mark)).toEqual({ symbol: 'circle', size: 6 });
     });
   });
 });

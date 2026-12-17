@@ -226,7 +226,14 @@ export interface MapfileStyleOutput {
   linejoin?: MapfileLineJoin;
   pattern?: number[];
   initialgap?: number;
+  symbol?: MapfileSymbolName;
+  size?: number;
 }
+
+/**
+ * The SYMBOL names that the writer outputs. The symbol file of the mapfile must define them.
+ */
+export type MapfileSymbolName = 'circle' | 'square' | 'triangle';
 
 /**
  * The LINECAP values that the writer outputs.

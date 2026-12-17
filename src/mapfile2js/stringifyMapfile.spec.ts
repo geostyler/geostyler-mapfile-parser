@@ -47,6 +47,13 @@ describe('stringifyMapfileLayer', () => {
     expect(text).toContain('      PATTERN 5 2 END\n      INITIALGAP 6\n    END\n');
   });
 
+  it('writes the SYMBOL name in quotes, then SIZE', () => {
+    const text = stringifyMapfileLayer({
+      classes: [{ styles: [{ symbol: 'circle', size: 8 }] }],
+    });
+    expect(text).toContain('      SYMBOL "circle"\n      SIZE 8\n    END\n');
+  });
+
   it('writes no NAME when the name is undefined', () => {
     expect(stringifyMapfileLayer({ classes: [] })).toBe('LAYER\nEND\n');
   });

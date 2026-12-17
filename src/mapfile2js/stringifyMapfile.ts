@@ -50,6 +50,8 @@ function stringifyStyle(style: MapfileStyleOutput): string[] {
     buildKeyValue('LINEJOIN', style.linejoin?.toUpperCase()),
     buildKeyValue('PATTERN', style.pattern && `${style.pattern.join(' ')} END`),
     buildKeyValue('INITIALGAP', style.initialgap),
+    buildKeyValue('SYMBOL', quote(style.symbol)),
+    buildKeyValue('SIZE', style.size),
   ]);
 }
 

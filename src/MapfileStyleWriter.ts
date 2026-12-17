@@ -1,10 +1,18 @@
-import { FillSymbolizer, LineSymbolizer, Rule, Style, Symbolizer } from 'geostyler-style';
+import {
+  FillSymbolizer,
+  LineSymbolizer,
+  MarkSymbolizer,
+  Rule,
+  Style,
+  Symbolizer,
+} from 'geostyler-style';
 import {
   MapfileLineCap,
   MapfileClassOutput,
   MapfileLineJoin,
   MapfileLayerOutput,
   MapfileStyleOutput,
+  MapfileSymbolName,
 } from './mapfile2js/mapfileTypes';
 import {
   asNumber,
@@ -17,6 +25,12 @@ import {
 // Allowed values for line caps and joins in Mapfile.
 const CAPS: readonly MapfileLineCap[] = ['butt', 'round', 'square'];
 const JOINS: readonly MapfileLineJoin[] = ['bevel', 'round', 'miter'];
+
+// MapServer does not load a mapfile with a symbol name that is not in its symbol file.
+const SYMBOLS: readonly MapfileSymbolName[] = ['circle', 'square', 'triangle'];
+
+// The default size of a mark in the SLD standard, in pixels.
+const DEFAULT_MARK_SIZE = 6;
 
 // MapServer does not load a mapfile with a longer PATTERN.
 const MAX_PATTERN_LENGTH = 10;
@@ -51,7 +65,7 @@ export function ruleToMapfileClass(rule: Rule): MapfileClassOutput {
 
 /**
  * Converts a GeoStyler symbolizer into Mapfile STYLE objects.
- * For now, it converts only Fill and Line symbolizers. It skips the other kinds.
+ * For now, it converts only Fill, Line and Mark symbolizers. It skips the other kinds.
  *
  * @param {Symbolizer} symbolizer The GeoStyler symbolizer.
  * @return {MapfileStyleOutput[]} The STYLE objects. Empty for a kind that is not supported.
@@ -62,6 +76,10 @@ export function symbolizerToMapfileStyles(symbolizer: Symbolizer): MapfileStyleO
       return [fillToMapfileStyle(symbolizer)];
     case 'Line':
       return [lineToMapfileStyle(symbolizer)];
+    case 'Mark': {
+      const style = markToMapfileStyle(symbolizer);
+      return style ? [style] : [];
+    }
     default:
       return [];
   }
@@ -123,6 +141,26 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
       ? reverseDashStart(asNumber(line.dashOffset), pattern)
       : undefined,
   });
+}
+
+/**
+ * Converts a GeoStyler Mark symbolizer into one Mapfile STYLE object.
+ * - The shape gives only the name of the symbol, not its definition.
+ * - The size is the full height of the symbol, so it is twice the radius.
+ *
+ * @param {MarkSymbolizer} mark The GeoStyler Mark symbolizer.
+ * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the shape is not supported.
+ */
+export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | undefined {
+  const symbol = ifAllowed(mark.wellKnownName, SYMBOLS);
+  if (!symbol) {
+    return undefined;
+  }
+
+  const radius = asNumber(mark.radius);
+  const size = radius === undefined ? DEFAULT_MARK_SIZE : radius * 2;
+
+  return { symbol, size };
 }
 
 /**
