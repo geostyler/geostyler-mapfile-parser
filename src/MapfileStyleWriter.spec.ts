@@ -241,5 +241,59 @@ describe('MapfileStyleWriter', () => {
       const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'circle' };
       expect(markToMapfileStyle(mark)).toEqual({ symbol: 'circle', size: 6 });
     });
+
+    it('converts the fill and stroke with their own alpha', () => {
+      const mark: MarkSymbolizer = {
+        kind: 'Mark',
+        wellKnownName: 'circle',
+        radius: 4,
+        color: '#ff0000',
+        opacity: 0.5,
+        fillOpacity: 0.5,
+        strokeColor: '#000000',
+        strokeWidth: 2,
+      };
+      expect(markToMapfileStyle(mark)).toEqual({
+        color: '#FF000040',
+        outlinecolor: '#00000080',
+        width: 2,
+        symbol: 'circle',
+        size: 8,
+      });
+    });
+
+    it('applies strokeOpacity only to the outline', () => {
+      const mark: MarkSymbolizer = {
+        kind: 'Mark',
+        wellKnownName: 'circle',
+        color: '#ff0000',
+        strokeColor: '#000000',
+        strokeOpacity: 0.5,
+      };
+      expect(markToMapfileStyle(mark)).toEqual({
+        color: '#FF0000',
+        outlinecolor: '#00000080',
+        symbol: 'circle',
+        size: 6,
+      });
+    });
+
+    it.each([
+      { name: 'the stroke width is 0', strokeColor: '#000000', strokeWidth: 0 },
+      { name: 'there is no stroke color', strokeColor: undefined, strokeWidth: 2 },
+    ])('writes no outline when $name', ({ strokeColor, strokeWidth }) => {
+      const mark: MarkSymbolizer = {
+        kind: 'Mark',
+        wellKnownName: 'circle',
+        color: '#ff0000',
+        strokeColor,
+        strokeWidth,
+      };
+      expect(markToMapfileStyle(mark)).toEqual({
+        color: '#FF0000',
+        symbol: 'circle',
+        size: 6,
+      });
+    });
   });
 });

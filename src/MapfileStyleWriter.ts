@@ -147,6 +147,8 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
  * Converts a GeoStyler Mark symbolizer into one Mapfile STYLE object.
  * - The shape gives only the name of the symbol, not its definition.
  * - The size is the full height of the symbol, so it is twice the radius.
+ * - Opacity is the product of the fill or stroke opacity and the overall opacity.
+ * - A stroke with a width of 0 gives no outline.
  *
  * @param {MarkSymbolizer} mark The GeoStyler Mark symbolizer.
  * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the shape is not supported.
@@ -160,7 +162,19 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
   const radius = asNumber(mark.radius);
   const size = radius === undefined ? DEFAULT_MARK_SIZE : radius * 2;
 
-  return { symbol, size };
+  const opacity = asNumber(mark.opacity);
+  const fillOpacity = asNumber(mark.fillOpacity);
+  const color = toMapfileColor(asString(mark.color), [opacity, fillOpacity]);
+
+  const strokeWidth = asNumber(mark.strokeWidth);
+  const strokeOpacity = asNumber(mark.strokeOpacity);
+  const strokeColor = strokeWidth === 0 ? undefined : asString(mark.strokeColor);
+  const outlinecolor = toMapfileColor(strokeColor, [opacity, strokeOpacity]);
+
+  // Only set WIDTH if there is an outline color.
+  const width = outlinecolor ? strokeWidth : undefined;
+
+  return removeUndefined({ color, outlinecolor, width, symbol, size });
 }
 
 /**
