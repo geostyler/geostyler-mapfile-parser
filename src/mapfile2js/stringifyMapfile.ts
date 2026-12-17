@@ -52,6 +52,7 @@ function stringifyStyle(style: MapfileStyleOutput): string[] {
     buildKeyValue('INITIALGAP', style.initialgap),
     buildKeyValue('SYMBOL', quote(style.symbol)),
     buildKeyValue('SIZE', style.size),
+    buildKeyValue('OFFSET', style.offset?.join(' ')),
   ]);
 }
 

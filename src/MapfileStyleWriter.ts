@@ -174,7 +174,31 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
   // Only set WIDTH if there is an outline color.
   const width = outlinecolor ? strokeWidth : undefined;
 
-  return removeUndefined({ color, outlinecolor, width, symbol, size });
+  const offset = toMapfileOffset(mark.offset);
+
+  return removeUndefined({ color, outlinecolor, width, symbol, size, offset });
+}
+
+/**
+ * Converts a GeoStyler offset into a Mapfile OFFSET.
+ * Both use positive values for right and down, so the values stay the same.
+ *
+ * @param {MarkSymbolizer['offset']} offset The GeoStyler offset as x and y.
+ * @return {[number, number] | undefined} The OFFSET values, or undefined when the symbol does not move.
+ */
+function toMapfileOffset(offset: MarkSymbolizer['offset']): [number, number] | undefined {
+  if (!offset) {
+    return undefined;
+  }
+
+  // A GeoStyler function is not supported yet.
+  const x = asNumber(offset[0]);
+  const y = asNumber(offset[1]);
+  if (x === undefined || y === undefined) {
+    return undefined;
+  }
+
+  return x === 0 && y === 0 ? undefined : [x, y];
 }
 
 /**

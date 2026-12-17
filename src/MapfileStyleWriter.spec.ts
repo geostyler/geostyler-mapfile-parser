@@ -295,5 +295,29 @@ describe('MapfileStyleWriter', () => {
         size: 6,
       });
     });
+
+    it('writes the offset without a change of direction', () => {
+      const mark: MarkSymbolizer = {
+        kind: 'Mark',
+        wellKnownName: 'circle',
+        offset: [2, -3],
+      };
+      expect(markToMapfileStyle(mark)).toEqual({
+        symbol: 'circle',
+        size: 6,
+        offset: [2, -3],
+      });
+    });
+
+    it.each<{ name: string; offset: MarkSymbolizer['offset'] }>([
+      { name: 'it is 0 0', offset: [0, 0] },
+      {
+        name: 'a value is a GeoStyler function',
+        offset: [{ name: 'property', args: ['dx'] }, 2],
+      },
+    ])('writes no offset when $name', ({ offset }) => {
+      const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'circle', offset };
+      expect(markToMapfileStyle(mark)).not.toHaveProperty('offset');
+    });
   });
 });
