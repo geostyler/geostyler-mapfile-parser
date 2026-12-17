@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FillSymbolizer, Style } from 'geostyler-style';
-import { fillToMapfileStyle, styleToMapfileLayer } from './MapfileStyleWriter';
+import { FillSymbolizer, LineSymbolizer, Rule, Style } from 'geostyler-style';
+import {
+  fillToMapfileStyle,
+  lineToMapfileStyle,
+  ruleToMapfileClass,
+  styleToMapfileLayer,
+} from './MapfileStyleWriter';
 
 describe('MapfileStyleWriter', () => {
   describe('#styleToMapfileLayer', () => {
@@ -16,18 +21,34 @@ describe('MapfileStyleWriter', () => {
     });
   });
 
+  describe('#ruleToMapfileClass', () => {
+    it('converts a line with a casing into two STYLEs in the same order', () => {
+      const rule: Rule = {
+        name: 'road',
+        symbolizers: [
+          { kind: 'Line', color: '#000000', width: 6 },
+          { kind: 'Line', color: '#ffffff', width: 4 },
+        ],
+      };
+      expect(ruleToMapfileClass(rule).styles).toEqual([
+        { color: '#000000', width: 6, linecap: 'butt', linejoin: 'miter' },
+        { color: '#FFFFFF', width: 4, linecap: 'butt', linejoin: 'miter' },
+      ]);
+    });
+  });
+
   describe('#fillToMapfileStyle', () => {
-    it('W1: converts an opaque color to #RRGGBB', () => {
+    it('converts an opaque color to #RRGGBB', () => {
       const fill: FillSymbolizer = { kind: 'Fill', color: '#ff0000' };
       expect(fillToMapfileStyle(fill)).toEqual({ color: '#FF0000' });
     });
 
-    it('W1: converts a transparent color to #RRGGBBAA', () => {
+    it('converts a transparent color to #RRGGBBAA', () => {
       const fill: FillSymbolizer = { kind: 'Fill', color: '#ff0000', fillOpacity: 0.5 };
       expect(fillToMapfileStyle(fill)).toEqual({ color: '#FF000080' });
     });
 
-    it('W1: multiplies opacity and fillOpacity', () => {
+    it('multiplies opacity and fillOpacity', () => {
       const fill: FillSymbolizer = {
         kind: 'Fill',
         color: '#73b2ff',
@@ -38,7 +59,7 @@ describe('MapfileStyleWriter', () => {
       expect(fillToMapfileStyle(fill)).toEqual({ color: '#73B2FF40' });
     });
 
-    it('W2: converts the outline with the alpha of opacity and outlineOpacity', () => {
+    it('converts the outline with the alpha of opacity and outlineOpacity', () => {
       const fill: FillSymbolizer = {
         kind: 'Fill',
         color: '#ff0000',
@@ -56,7 +77,7 @@ describe('MapfileStyleWriter', () => {
       });
     });
 
-    it('W2: gives no color for an outline-only fill', () => {
+    it('gives no color for an outline-only fill', () => {
       const fill: FillSymbolizer = {
         kind: 'Fill',
         outlineColor: '#000000',
@@ -70,7 +91,7 @@ describe('MapfileStyleWriter', () => {
       });
     });
 
-    it('W2: uses the fill color for the outline when only outlineWidth is set', () => {
+    it('uses the fill color for the outline when only outlineWidth is set', () => {
       const fill: FillSymbolizer = {
         kind: 'Fill',
         color: '#ff0000',
@@ -87,12 +108,12 @@ describe('MapfileStyleWriter', () => {
       });
     });
 
-    it('W2: writes no outline when neither outlineColor nor outlineWidth is set', () => {
+    it('writes no outline when neither outlineColor nor outlineWidth is set', () => {
       const fill: FillSymbolizer = { kind: 'Fill', color: '#ff0000' };
       expect(fillToMapfileStyle(fill)).toEqual({ color: '#FF0000' });
     });
 
-    it('W4: writes the outlineCap and outlineJoin of the style', () => {
+    it('writes the outlineCap and outlineJoin of the style', () => {
       const fill: FillSymbolizer = {
         kind: 'Fill',
         outlineColor: '#000000',
@@ -104,6 +125,90 @@ describe('MapfileStyleWriter', () => {
         linecap: 'round',
         linejoin: 'bevel',
       });
+    });
+  });
+
+  describe('#lineToMapfileStyle', () => {
+    it('converts an opaque color and the width', () => {
+      const line: LineSymbolizer = { kind: 'Line', color: '#ff0000', width: 2 };
+      expect(lineToMapfileStyle(line)).toEqual({
+        color: '#FF0000',
+        width: 2,
+        linecap: 'butt',
+        linejoin: 'miter',
+      });
+    });
+
+    it('converts the opacity to the alpha of the color', () => {
+      const line: LineSymbolizer = { kind: 'Line', color: '#ff0000', opacity: 0.5 };
+      expect(lineToMapfileStyle(line)).toEqual({
+        color: '#FF000080',
+        linecap: 'butt',
+        linejoin: 'miter',
+      });
+    });
+
+    it('writes the cap and join of the style', () => {
+      const line: LineSymbolizer = {
+        kind: 'Line',
+        color: '#ff0000',
+        cap: 'round',
+        join: 'bevel',
+      };
+      expect(lineToMapfileStyle(line)).toEqual({
+        color: '#FF0000',
+        linecap: 'round',
+        linejoin: 'bevel',
+      });
+    });
+
+    it('converts the dasharray to the pattern', () => {
+      const line: LineSymbolizer = { kind: 'Line', dasharray: [5, 2] };
+      expect(lineToMapfileStyle(line)).toEqual({
+        linecap: 'butt',
+        linejoin: 'miter',
+        pattern: [5, 2],
+      });
+    });
+
+    it.each([
+      { name: 'writes an odd list twice', dasharray: [5], pattern: [5, 5] },
+      {
+        name: 'cuts a list that is longer than 10 values',
+        dasharray: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        pattern: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      },
+      { name: 'writes no pattern for an empty list', dasharray: [], pattern: undefined },
+      { name: 'writes no pattern for zeros', dasharray: [0, 0], pattern: undefined },
+    ])('$name', ({ dasharray, pattern }) => {
+      expect(lineToMapfileStyle({ kind: 'Line', dasharray }).pattern).toEqual(pattern);
+    });
+
+    it.each([
+      { dashOffset: 1, initialgap: 6 },
+      { dashOffset: 8, initialgap: 6 },
+      { dashOffset: -1, initialgap: 1 },
+      { dashOffset: 0, initialgap: undefined },
+      { dashOffset: 7, initialgap: undefined },
+    ])(
+      'converts dashOffset $dashOffset to initialgap $initialgap for a pattern of 7',
+      ({ dashOffset, initialgap }) => {
+        const line: LineSymbolizer = { kind: 'Line', dasharray: [5, 2], dashOffset };
+        expect(lineToMapfileStyle(line).initialgap).toEqual(initialgap);
+      },
+    );
+
+    it('writes no pattern when a dash is a GeoStyler function', () => {
+      const line: LineSymbolizer = {
+        kind: 'Line',
+        dasharray: [{ name: 'property', args: ['dash_len'] }, 2],
+      };
+      expect(lineToMapfileStyle(line)).not.toHaveProperty('pattern');
+    });
+
+    it('writes no initialgap without a dasharray', () => {
+      const line: LineSymbolizer = { kind: 'Line', dashOffset: 1 };
+      expect(lineToMapfileStyle(line)).not.toHaveProperty('initialgap');
     });
   });
 });

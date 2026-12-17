@@ -6,6 +6,7 @@ import {
   isCross,
   rgbRangeToHexArray,
   isHex,
+  reverseDashStart,
 } from './Useful';
 import {
   Style,
@@ -720,10 +721,15 @@ function getLineSymbolizerFromMapfileStyle(mapfileStyle: MapfileStyle): LineSymb
       lineSymbolizer.dasharray = mapfileStyle.pattern
         .split(' ')
         .map((a: string) => parseFloat(a));
-    }
 
-    if (mapfileStyle.initialgap) {
-      lineSymbolizer.dashOffset = mapfileStyle.initialgap;
+      // The parser gives INITIALGAP as a string.
+      const dashOffset = reverseDashStart(
+        Number(mapfileStyle.initialgap ?? 0),
+        lineSymbolizer.dasharray as number[],
+      );
+      if (dashOffset) {
+        lineSymbolizer.dashOffset = dashOffset;
+      }
     }
   }
 

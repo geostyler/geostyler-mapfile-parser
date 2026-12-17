@@ -40,6 +40,13 @@ describe('stringifyMapfileLayer', () => {
     );
   });
 
+  it('writes PATTERN on one line with its END, then INITIALGAP', () => {
+    const text = stringifyMapfileLayer({
+      classes: [{ styles: [{ pattern: [5, 2], initialgap: 6 }] }],
+    });
+    expect(text).toContain('      PATTERN 5 2 END\n      INITIALGAP 6\n    END\n');
+  });
+
   it('writes no NAME when the name is undefined', () => {
     expect(stringifyMapfileLayer({ classes: [] })).toBe('LAYER\nEND\n');
   });

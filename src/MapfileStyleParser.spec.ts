@@ -253,6 +253,24 @@ describe('MapfileStyleParser implements StyleParser', () => {
     });
   });
 
+  describe('#readStyle dash start', () => {
+    const readLine = async (styleLines: string) => {
+      const mapfile = `LAYER\nTYPE LINE\nCLASS\nSTYLE\n${styleLines}\nEND\nEND\nEND`;
+      const { output } = await styleParser.readStyle(mapfile);
+      return output?.rules[0].symbolizers[0];
+    };
+
+    it('converts INITIALGAP to the opposite dashOffset', async () => {
+      const line = await readLine('PATTERN 5 2 END\nINITIALGAP 6');
+      expect(line).toMatchObject({ dasharray: [5, 2], dashOffset: 1 });
+    });
+
+    it('sets no dashOffset without INITIALGAP or without PATTERN', async () => {
+      expect(await readLine('PATTERN 5 2 END')).not.toHaveProperty('dashOffset');
+      expect(await readLine('INITIALGAP 6')).not.toHaveProperty('dashOffset');
+    });
+  });
+
   describe('#writeStyle', () => {
     it('is defined', () => {
       expect(styleParser.writeStyle).toBeDefined();
@@ -264,6 +282,25 @@ describe('MapfileStyleParser implements StyleParser', () => {
         rules: [{ name: 'all', symbolizers: [{ kind: 'Fill', color: '#ff0000' }] }],
       });
       expect(output).toContain('COLOR "#FF0000"');
+    });
+
+    it('writes a dasharray and dashOffset that the reader reads back', async () => {
+      const { output } = await styleParser.writeStyle({
+        name: 'paths',
+        rules: [
+          {
+            name: 'all',
+            symbolizers: [{ kind: 'Line', dasharray: [5, 2], dashOffset: 1 }],
+          },
+        ],
+      });
+      // The writer does not write TYPE yet, and the reader needs it.
+      const mapfile = output!.replace('LAYER', 'LAYER\n  TYPE LINE');
+      const { output: style } = await styleParser.readStyle(mapfile);
+      expect(style?.rules[0].symbolizers[0]).toMatchObject({
+        dasharray: [5, 2],
+        dashOffset: 1,
+      });
     });
   });
 });

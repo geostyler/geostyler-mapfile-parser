@@ -198,3 +198,23 @@ export function asNumber(value: unknown): number | undefined {
 export function asString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
+
+/**
+ * Converts a GeoStyler dashOffset into a Mapfile INITIALGAP, or an INITIALGAP into a dashOffset.
+ * dashOffset moves the dashes back to the start of the line. INITIALGAP moves them forward.
+ * The pattern repeats, so a move back by n is a move forward by the pattern length minus n.
+ * For example, with the pattern 5 2, dashOffset 1 is the same as INITIALGAP 6.
+ *
+ * @param {number | undefined} dashStart The dashOffset or the INITIALGAP.
+ * @param {number[]} pattern The lengths of the dashes and gaps.
+ * @return {number | undefined} The other value, or undefined when the dashes do not move.
+ */
+export function reverseDashStart(
+  dashStart: number | undefined,
+  pattern: number[],
+): number | undefined {
+  const length = pattern.reduce((sum, value) => sum + value, 0);
+  // Adding the length keeps the result positive. INITIALGAP cannot be negative.
+  const reversed = (length - ((dashStart ?? 0) % length)) % length;
+  return reversed === 0 ? undefined : reversed;
+}

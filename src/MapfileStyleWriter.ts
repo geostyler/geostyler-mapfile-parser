@@ -1,4 +1,4 @@
-import { FillSymbolizer, Rule, Style, Symbolizer } from 'geostyler-style';
+import { FillSymbolizer, LineSymbolizer, Rule, Style, Symbolizer } from 'geostyler-style';
 import {
   MapfileLineCap,
   MapfileClassOutput,
@@ -6,11 +6,20 @@ import {
   MapfileLayerOutput,
   MapfileStyleOutput,
 } from './mapfile2js/mapfileTypes';
-import { asNumber, asString, ifAllowed, removeUndefined } from './Useful';
+import {
+  asNumber,
+  asString,
+  ifAllowed,
+  removeUndefined,
+  reverseDashStart,
+} from './Useful';
 
 // Allowed values for line caps and joins in Mapfile.
 const CAPS: readonly MapfileLineCap[] = ['butt', 'round', 'square'];
 const JOINS: readonly MapfileLineJoin[] = ['bevel', 'round', 'miter'];
+
+// MapServer does not load a mapfile with a longer PATTERN.
+const MAX_PATTERN_LENGTH = 10;
 
 /**
  * Converts a GeoStyler Style into one Mapfile LAYER object.
@@ -42,7 +51,7 @@ export function ruleToMapfileClass(rule: Rule): MapfileClassOutput {
 
 /**
  * Converts a GeoStyler symbolizer into Mapfile STYLE objects.
- * For now, it converts only Fill symbolizers. It skips the other kinds.
+ * For now, it converts only Fill and Line symbolizers. It skips the other kinds.
  *
  * @param {Symbolizer} symbolizer The GeoStyler symbolizer.
  * @return {MapfileStyleOutput[]} The STYLE objects. Empty for a kind that is not supported.
@@ -51,6 +60,8 @@ export function symbolizerToMapfileStyles(symbolizer: Symbolizer): MapfileStyleO
   switch (symbolizer.kind) {
     case 'Fill':
       return [fillToMapfileStyle(symbolizer)];
+    case 'Line':
+      return [lineToMapfileStyle(symbolizer)];
     default:
       return [];
   }
@@ -88,6 +99,58 @@ export function fillToMapfileStyle(fill: FillSymbolizer): MapfileStyleOutput {
     : undefined;
 
   return removeUndefined({ color, outlinecolor, width, linecap, linejoin });
+}
+
+/**
+ * Converts a GeoStyler Line symbolizer into one Mapfile STYLE object.
+ * - linecap and linejoin default to butt and miter.
+ * - The dash start is written only when there is a dash pattern.
+ * - Graphic strokes are not yet supported and will be ignored.
+ *
+ * @param {LineSymbolizer} line The GeoStyler Line symbolizer.
+ * @return {MapfileStyleOutput} The STYLE object.
+ */
+export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
+  const pattern = toMapfilePattern(line.dasharray);
+
+  return removeUndefined({
+    color: toMapfileColor(asString(line.color), [asNumber(line.opacity)]),
+    width: asNumber(line.width),
+    linecap: ifAllowed(line.cap, CAPS) ?? 'butt',
+    linejoin: ifAllowed(line.join, JOINS) ?? 'miter',
+    pattern,
+    initialgap: pattern
+      ? reverseDashStart(asNumber(line.dashOffset), pattern)
+      : undefined,
+  });
+}
+
+/**
+ * Converts a GeoStyler dasharray into a Mapfile PATTERN.
+ * PATTERN needs pairs of a dash and a gap, so an odd list is written twice.
+ * A list that is too long for MapServer is cut.
+ *
+ * @param {unknown[] | undefined} dasharray The GeoStyler dasharray.
+ * @return {number[] | undefined} The PATTERN values, or undefined for a solid line.
+ */
+function toMapfilePattern(dasharray: unknown[] | undefined): number[] | undefined {
+  if (!dasharray) {
+    return undefined;
+  }
+
+  // A GeoStyler function is not supported yet.
+  if (!dasharray.every((dash) => typeof dash === 'number')) {
+    return undefined;
+  }
+
+  // An empty list or a list of zeros is a solid line.
+  if (dasharray.every((dash) => dash === 0)) {
+    return undefined;
+  }
+
+  const isOdd = dasharray.length % 2 === 1;
+  const pairs = isOdd ? [...dasharray, ...dasharray] : dasharray;
+  return pairs.slice(0, MAX_PATTERN_LENGTH);
 }
 
 /**

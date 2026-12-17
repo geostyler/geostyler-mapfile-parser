@@ -224,6 +224,8 @@ export interface MapfileStyleOutput {
   width?: number;
   linecap?: MapfileLineCap;
   linejoin?: MapfileLineJoin;
+  pattern?: number[];
+  initialgap?: number;
 }
 
 /**
