@@ -6,6 +6,9 @@ import {
 
 const INDENT = '  ';
 
+// A drawn shape can give a comment of more than 1000 characters.
+const MAX_COMMENT_LENGTH = 80;
+
 /**
  * The content of a block: a line, no line (undefined), or a list of child blocks.
  * A child block is a list of lines.
@@ -50,7 +53,7 @@ function stringifyStyle(style: MapfileStyleOutput): string[] {
     buildKeyValue('LINEJOIN', style.linejoin?.toUpperCase()),
     buildKeyValue('PATTERN', style.pattern && `${style.pattern.join(' ')} END`),
     buildKeyValue('INITIALGAP', style.initialgap),
-    buildKeyValue('SYMBOL', addComment(quote(style.symbol), style.symbolSource)),
+    buildKeyValue('SYMBOL', addComment(quote(style.symbol), style.symbolComment)),
     buildKeyValue('SIZE', style.size),
     buildKeyValue('ANGLE', style.angle),
     buildKeyValue('OFFSET', style.offset?.join(' ')),
@@ -82,17 +85,25 @@ function buildKeyValue(
 }
 
 /**
- * Adds a source comment after a value, for example `"circle"  # source: wkt://...`.
+ * Adds a comment after a value, for example `"drawn_shape"  # source: wkt://...`.
+ * A comment longer than 80 characters is cut and ends with `...`.
  *
  * @param {string | undefined} value The value of the keyword.
- * @param {string | undefined} source The original value in the GeoStyler style.
- * @return {string | undefined} The value with the comment, or the value alone when there is no source.
+ * @param {string | undefined} comment The comment text.
+ * @return {string | undefined} The value with the comment, or the value alone when there is no comment.
  */
 function addComment(
   value: string | undefined,
-  source: string | undefined,
+  comment: string | undefined,
 ): string | undefined {
-  return value && source ? `${value}  # source: ${source}` : value;
+  if (!value || !comment) {
+    return value;
+  }
+  const shortComment =
+    comment.length > MAX_COMMENT_LENGTH
+      ? `${comment.slice(0, MAX_COMMENT_LENGTH)}...`
+      : comment;
+  return `${value}  # ${shortComment}`;
 }
 
 /**

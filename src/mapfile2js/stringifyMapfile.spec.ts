@@ -56,17 +56,23 @@ describe('stringifyMapfileLayer', () => {
     );
   });
 
-  it('writes the source of the SYMBOL as a comment on the same line', () => {
+  it('writes the SYMBOL comment on the same line', () => {
     const text = stringifyMapfileLayer({
       classes: [
         {
-          styles: [{ symbol: 'ttf_esri_11_0x21', symbolSource: 'ttf://esri_11#0x21' }],
+          styles: [{ symbol: 'drawn_shape', symbolComment: 'source: wkt://POINT(0 0)' }],
         },
       ],
     });
-    expect(text).toContain(
-      '      SYMBOL "ttf_esri_11_0x21"  # source: ttf://esri_11#0x21\n',
-    );
+    expect(text).toContain('      SYMBOL "drawn_shape"  # source: wkt://POINT(0 0)\n');
+  });
+
+  it('cuts a comment longer than 80 characters', () => {
+    const comment = 'x'.repeat(100);
+    const text = stringifyMapfileLayer({
+      classes: [{ styles: [{ symbol: 'circle', symbolComment: comment }] }],
+    });
+    expect(text).toContain(`SYMBOL "circle"  # ${'x'.repeat(80)}...\n`);
   });
 
   it('writes OPACITY after OFFSET', () => {

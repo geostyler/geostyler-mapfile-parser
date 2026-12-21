@@ -13,7 +13,6 @@ import {
   MapfileLineJoin,
   MapfileLayerOutput,
   MapfileStyleOutput,
-  MapfileShapeName,
 } from './mapfile2js/mapfileTypes';
 import {
   asNumber,
@@ -27,9 +26,6 @@ import {
 // Allowed values for line caps and joins in Mapfile.
 const CAPS: readonly MapfileLineCap[] = ['butt', 'round', 'square'];
 const JOINS: readonly MapfileLineJoin[] = ['bevel', 'round', 'miter'];
-
-// MapServer does not load a mapfile with a symbol name that is not in its symbol file.
-const SHAPES: readonly MapfileShapeName[] = ['circle', 'square', 'triangle'];
 
 // The default size of a mark in the SLD standard, in pixels.
 const DEFAULT_MARK_SIZE = 6;
@@ -78,10 +74,8 @@ export function symbolizerToMapfileStyles(symbolizer: Symbolizer): MapfileStyleO
       return [fillToMapfileStyle(symbolizer)];
     case 'Line':
       return [lineToMapfileStyle(symbolizer)];
-    case 'Mark': {
-      const style = markToMapfileStyle(symbolizer);
-      return style ? [style] : [];
-    }
+    case 'Mark':
+      return [markToMapfileStyle(symbolizer)];
     case 'Icon': {
       const style = iconToMapfileStyle(symbolizer);
       return style ? [style] : [];
@@ -151,20 +145,17 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
 
 /**
  * Converts a GeoStyler Mark symbolizer into one Mapfile STYLE object.
- * - The shape or the font character gives only the name of the symbol, not its definition.
+ * - The shape or the font character gives only the name of the symbol, not its definition. See toMapfileSymbol.
  * - The size is the full height of the symbol, so it is twice the radius.
  * - Opacity is the product of the fill or stroke opacity and the overall opacity.
  * - A stroke with a width of 0 gives no outline.
  * - The angle has the opposite sign, because GeoStyler rotates clockwise and MapServer counter-clockwise.
  *
  * @param {MarkSymbolizer} mark The GeoStyler Mark symbolizer.
- * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the shape is not supported.
+ * @return {MapfileStyleOutput} The STYLE object.
  */
-export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | undefined {
+export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput {
   const symbol = toMapfileSymbol(mark.wellKnownName);
-  if (!symbol) {
-    return undefined;
-  }
 
   const radius = asNumber(mark.radius);
   const size = radius === undefined ? DEFAULT_MARK_SIZE : radius * 2;
@@ -196,34 +187,39 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
 }
 
 /**
- * Converts a GeoStyler wellKnownName into a Mapfile SYMBOL name.
- * - A shape keeps its name, for example `circle`.
- * - A font character `ttf://<font>#0x<code>` gives the name `ttf_<font>_0x<code>` in `symbol`.
- *   The original wellKnownName is returned in `symbolSource`, to be written as a comment.
+ * Converts a GeoStyler wellKnownName into a Mapfile SYMBOL name and a comment.
+ *
+ * | wellKnownName                    | symbol                         | symbolComment                            |
+ * |----------------------------------|--------------------------------|------------------------------------------|
+ * | `circle`, `star`, `marker`       | the same name                  |                                          |
+ * | `ttf://ESRI Default Marker#0x21` | `ttf_ESRI_Default_Marker_0x21` | `source: ttf://ESRI Default Marker#0x21` |
+ * | `wkt://POLYGON((...))`           | `drawn_shape`                  | `source: wkt://POLYGON((...))`           |
+ *
+ * - A font character gives `ttf_<font>_0x<code>`. Each character of the font name that is not
+ *   a letter or a digit becomes `_`.
+ * - A drawn shape has no name, so it gives `drawn_shape`.
  *
  * @param {string} wellKnownName The GeoStyler wellKnownName.
- * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> | undefined} The SYMBOL name and its
- *   source, or undefined when the shape is not supported.
+ * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'>} The SYMBOL name and its comment.
  */
 function toMapfileSymbol(
   wellKnownName: string,
-): Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> | undefined {
-  const shape = ifAllowed(wellKnownName, SHAPES);
-  if (shape) {
-    return { symbol: shape };
-  }
-
+): Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'> {
   const ttfMatch = /^ttf:\/\/(.+)#(0x[0-9a-f]+)$/i.exec(wellKnownName);
   if (ttfMatch) {
     const [, font, code] = ttfMatch;
     const fontName = font.replace(/[^a-z0-9]/gi, '_');
     return {
       symbol: `ttf_${fontName}_${code.toLowerCase()}`,
-      symbolSource: wellKnownName,
+      symbolComment: `source: ${wellKnownName}`,
     };
   }
 
-  return undefined;
+  if (wellKnownName.startsWith('wkt://')) {
+    return { symbol: 'drawn_shape', symbolComment: `source: ${wellKnownName}` };
+  }
+
+  return { symbol: wellKnownName };
 }
 
 /**
@@ -258,28 +254,28 @@ export function iconToMapfileStyle(icon: IconSymbolizer): MapfileStyleOutput | u
 /**
  * Converts a GeoStyler image into a Mapfile SYMBOL name and its source.
  *
- * | image                                 | symbol                 | symbolSource                          |
- * |---------------------------------------|------------------------|---------------------------------------|
- * | `etc/img/subcat_1_30px.png`           | `subcat_1_30px`        | `etc/img/subcat_1_30px.png`           |
- * | `https://server/img/nodata16.png?v=2` | `nodata16`             | `https://server/img/nodata16.png?v=2` |
- * | `data:image/png;base64,...`           | `embedded_image`       | `embedded image/png`                  |
- * | `http://server/icons/`                | `http://server/icons/` | `http://server/icons/`                |
+ * | image                                 | symbol                 | symbolComment                                 |
+ * |---------------------------------------|------------------------|-----------------------------------------------|
+ * | `etc/img/subcat_1_30px.png`           | `subcat_1_30px`        | `source: etc/img/subcat_1_30px.png`           |
+ * | `https://server/img/nodata16.png?v=2` | `nodata16`             | `source: https://server/img/nodata16.png?v=2` |
+ * | `data:image/png;base64,...`           | `embedded_image`       | `source: embedded image/png`                  |
+ * | `http://server/icons/`                | `http://server/icons/` | `source: http://server/icons/`                |
  *
  * - A path or a URL gives the file name without the folders, the extension, the query and the fragment.
  * - An image embedded in the style as a data URI has no file name, so it gives `embedded_image`.
  * - A URL with no file name keeps the whole URL as the name.
- * The stringifier writes `symbolSource` as a comment after the SYMBOL name.
+ * The stringifier writes `symbolComment` as a comment after the SYMBOL name.
  *
  * @param {string} image The GeoStyler image: a path, a URL or a data URI.
- * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'>} The SYMBOL name and its source.
+ * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'>} The SYMBOL name and its comment.
  */
 function toMapfileImageSymbol(
   image: string,
-): Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> {
+): Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'> {
   // For embedded image, `data:image/png;base64,...` gives `image/png`.
   if (image.startsWith('data:')) {
     const mimeType = image.slice('data:'.length).split(/[;,]/)[0];
-    return { symbol: 'embedded_image', symbolSource: `embedded ${mimeType}` };
+    return { symbol: 'embedded_image', symbolComment: `source: embedded ${mimeType}` };
   }
 
   // For a path or a URL, extract the file name without the extension.
@@ -290,7 +286,7 @@ function toMapfileImageSymbol(
   const dotIndex = fileName.lastIndexOf('.');
   const name = dotIndex > 0 ? fileName.slice(0, dotIndex) : fileName;
 
-  return { symbol: name || image, symbolSource: image };
+  return { symbol: name || image, symbolComment: `source: ${image}` };
 }
 
 /**

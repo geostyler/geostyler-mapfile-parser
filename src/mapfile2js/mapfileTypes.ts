@@ -226,17 +226,12 @@ export interface MapfileStyleOutput {
   pattern?: number[];
   initialgap?: number;
   symbol?: string;
-  symbolSource?: string; // The original symbol, written as a comment on the SYMBOL line.
+  symbolComment?: string; // Written as a comment on the SYMBOL line, for example `source: ttf://esri_11#0x21`.
   size?: number;
   angle?: number;
   offset?: [number, number];
   opacity?: number;
 }
-
-/**
- * The shape names that the writer outputs as SYMBOL.
- */
-export type MapfileShapeName = 'circle' | 'square' | 'triangle';
 
 /**
  * The LINECAP values that the writer outputs.

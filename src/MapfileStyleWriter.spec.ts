@@ -48,14 +48,6 @@ describe('MapfileStyleWriter', () => {
     });
   });
 
-  describe('#symbolizerToMapfileStyles', () => {
-    it('writes no STYLE for a Mark with a shape that is not supported', () => {
-      expect(symbolizerToMapfileStyles({ kind: 'Mark', wellKnownName: 'star' })).toEqual(
-        [],
-      );
-    });
-  });
-
   describe('#fillToMapfileStyle', () => {
     it('converts an opaque color to #RRGGBB', () => {
       const fill: FillSymbolizer = { kind: 'Fill', color: '#ff0000' };
@@ -359,11 +351,41 @@ describe('MapfileStyleWriter', () => {
         expect(markToMapfileStyle(mark)).toEqual({
           color: '#000000',
           symbol,
-          symbolSource: wellKnownName,
+          symbolComment: `source: ${wellKnownName}`,
           size: 10,
         });
       },
     );
+  });
+
+  describe('#markToMapfileStyle other shapes', () => {
+    it.each(['star', 'shape://dot', 'brush://dense3'])(
+      'keeps the shape name %s as the symbol name',
+      (wellKnownName) => {
+        const mark: MarkSymbolizer = {
+          kind: 'Mark',
+          wellKnownName: wellKnownName as WellKnownName,
+        };
+        expect(markToMapfileStyle(mark)).toEqual({ symbol: wellKnownName, size: 6 });
+      },
+    );
+
+    it('writes drawn_shape for a drawn shape, with the shape in the comment', () => {
+      const wellKnownName =
+        'wkt://POLYGON((0.5 0, 0 0.5, -0.5 0, 0 -0.5, 0.5 0))' as WellKnownName;
+      const mark: MarkSymbolizer = {
+        kind: 'Mark',
+        wellKnownName,
+        radius: 4,
+        color: '#ff0000',
+      };
+      expect(markToMapfileStyle(mark)).toEqual({
+        color: '#FF0000',
+        symbol: 'drawn_shape',
+        symbolComment: `source: ${wellKnownName}`,
+        size: 8,
+      });
+    });
   });
 
   describe('#iconToMapfileStyle', () => {
@@ -371,23 +393,24 @@ describe('MapfileStyleWriter', () => {
       {
         image: 'etc/img/subcat_1_30px.png',
         symbol: 'subcat_1_30px',
-        symbolSource: 'etc/img/subcat_1_30px.png',
+        symbolComment: 'source: etc/img/subcat_1_30px.png',
       },
       {
         image: 'https://data.geo.admin.ch/ch.meteoschweiz/images/nodata16.png?v=2',
         symbol: 'nodata16',
-        symbolSource: 'https://data.geo.admin.ch/ch.meteoschweiz/images/nodata16.png?v=2',
+        symbolComment:
+          'source: https://data.geo.admin.ch/ch.meteoschweiz/images/nodata16.png?v=2',
       },
       {
         image: 'C:\\Users\\me\\symbols\\park.svg',
         symbol: 'park',
-        symbolSource: 'C:\\Users\\me\\symbols\\park.svg',
+        symbolComment: 'source: C:\\Users\\me\\symbols\\park.svg',
       },
     ])(
       'converts the image $image to the symbol $symbol',
-      ({ image, symbol, symbolSource }) => {
+      ({ image, symbol, symbolComment }) => {
         const icon: IconSymbolizer = { kind: 'Icon', image };
-        expect(iconToMapfileStyle(icon)).toEqual({ symbol, symbolSource });
+        expect(iconToMapfileStyle(icon)).toEqual({ symbol, symbolComment });
       },
     );
 
@@ -398,7 +421,7 @@ describe('MapfileStyleWriter', () => {
       };
       expect(iconToMapfileStyle(icon)).toEqual({
         symbol: 'embedded_image',
-        symbolSource: 'embedded image/png',
+        symbolComment: 'source: embedded image/png',
       });
     });
 
@@ -418,7 +441,7 @@ describe('MapfileStyleWriter', () => {
       };
       expect(iconToMapfileStyle(icon)).toEqual({
         symbol: 'nodata16',
-        symbolSource: 'nodata16.png',
+        symbolComment: 'source: nodata16.png',
         size: 16,
         angle: -90,
         offset: [2, -3],
