@@ -202,8 +202,6 @@ export function asString(value: unknown): string | undefined {
 /**
  * Converts a GeoStyler dashOffset into a Mapfile INITIALGAP, or an INITIALGAP into a dashOffset.
  * dashOffset moves the dashes back to the start of the line. INITIALGAP moves them forward.
- * The pattern repeats, so a move back by n is a move forward by the pattern length minus n.
- * For example, with the pattern 5 2, dashOffset 1 is the same as INITIALGAP 6.
  *
  * @param {number | undefined} dashStart The dashOffset or the INITIALGAP.
  * @param {number[]} pattern The lengths of the dashes and gaps.

@@ -30,8 +30,8 @@ const JOINS: readonly MapfileLineJoin[] = ['bevel', 'round', 'miter'];
 // The default size of a mark in the SLD standard, in pixels.
 const DEFAULT_MARK_SIZE = 6;
 
-// MapServer does not load a mapfile with a longer PATTERN.
-const MAX_PATTERN_LENGTH = 10;
+// MapServer does not load a mapfile with a longer PATTERN for dash arrays.
+const MAX_DASH_PATTERN_LENGTH = 10;
 
 /**
  * Converts a GeoStyler Style into one Mapfile LAYER object.
@@ -145,7 +145,7 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
 
 /**
  * Converts a GeoStyler Mark symbolizer into one Mapfile STYLE object.
- * - The shape or the font character gives only the name of the symbol, not its definition. See toMapfileSymbol.
+ * - The shape or the font character gives only the name of the symbol, not its definition.
  * - The size is the full height of the symbol, so it is twice the radius.
  * - Opacity is the product of the fill or stroke opacity and the overall opacity.
  * - A stroke with a width of 0 gives no outline.
@@ -195,9 +195,6 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput {
  * | `ttf://ESRI Default Marker#0x21` | `ttf_ESRI_Default_Marker_0x21` | `source: ttf://ESRI Default Marker#0x21` |
  * | `wkt://POLYGON((...))`           | `drawn_shape`                  | `source: wkt://POLYGON((...))`           |
  *
- * - A font character gives `ttf_<font>_0x<code>`. Each character of the font name that is not
- *   a letter or a digit becomes `_`.
- * - A drawn shape has no name, so it gives `drawn_shape`.
  *
  * @param {string} wellKnownName The GeoStyler wellKnownName.
  * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'>} The SYMBOL name and its comment.
@@ -224,8 +221,7 @@ function toMapfileSymbol(
 
 /**
  * Converts a GeoStyler Icon symbolizer into one Mapfile STYLE object.
- * - The image gives only the name of the symbol, not its definition. See toMapfileImageSymbol.
- * - The size is the height of the image. Without a size, MapServer uses the size of the image.
+ * - The image gives only the name of the symbol, not its definition.
  * - An icon has no color to carry an alpha, so its opacity becomes OPACITY, from 0 to 100.
  *
  * @param {IconSymbolizer} icon The GeoStyler Icon symbolizer.
@@ -252,7 +248,7 @@ export function iconToMapfileStyle(icon: IconSymbolizer): MapfileStyleOutput | u
 }
 
 /**
- * Converts a GeoStyler image into a Mapfile SYMBOL name and its source.
+ * Converts a GeoStyler image into a Mapfile SYMBOL name and a comment with its source.
  *
  * | image                                 | symbol                 | symbolComment                                 |
  * |---------------------------------------|------------------------|-----------------------------------------------|
@@ -261,10 +257,6 @@ export function iconToMapfileStyle(icon: IconSymbolizer): MapfileStyleOutput | u
  * | `data:image/png;base64,...`           | `embedded_image`       | `source: embedded image/png`                  |
  * | `http://server/icons/`                | `http://server/icons/` | `source: http://server/icons/`                |
  *
- * - A path or a URL gives the file name without the folders, the extension, the query and the fragment.
- * - An image embedded in the style as a data URI has no file name, so it gives `embedded_image`.
- * - A URL with no file name keeps the whole URL as the name.
- * The stringifier writes `symbolComment` as a comment after the SYMBOL name.
  *
  * @param {string} image The GeoStyler image: a path, a URL or a data URI.
  * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolComment'>} The SYMBOL name and its comment.
@@ -352,7 +344,7 @@ function toMapfilePattern(dasharray: unknown[] | undefined): number[] | undefine
 
   const isOdd = dasharray.length % 2 === 1;
   const pairs = isOdd ? [...dasharray, ...dasharray] : dasharray;
-  return pairs.slice(0, MAX_PATTERN_LENGTH);
+  return pairs.slice(0, MAX_DASH_PATTERN_LENGTH);
 }
 
 /**
