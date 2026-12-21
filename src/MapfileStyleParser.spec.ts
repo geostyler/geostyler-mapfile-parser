@@ -271,6 +271,25 @@ describe('MapfileStyleParser implements StyleParser', () => {
     });
   });
 
+  describe('#readStyle rotation', () => {
+    const readPoint = async (classLines: string) => {
+      const mapfile = `LAYER\nTYPE POINT\nCLASS\n${classLines}\nEND\nEND`;
+      const { output } = await styleParser.readStyle(mapfile);
+      return output?.rules[0].symbolizers[0];
+    };
+
+    it.each([
+      { kind: 'Mark', classLines: 'STYLE\nSYMBOL "circle"\nANGLE 30\nEND' },
+      { kind: 'Icon', classLines: 'STYLE\nSYMBOL "postal"\nANGLE 30\nEND' },
+      { kind: 'Text', classLines: 'LABEL\nTEXT "[name]"\nANGLE 30\nEND' },
+    ])(
+      'converts the counter-clockwise ANGLE to a clockwise rotate for a $kind',
+      async ({ kind, classLines }) => {
+        expect(await readPoint(classLines)).toMatchObject({ kind, rotate: 330 });
+      },
+    );
+  });
+
   describe('#writeStyle', () => {
     it('is defined', () => {
       expect(styleParser.writeStyle).toBeDefined();

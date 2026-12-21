@@ -218,3 +218,18 @@ export function reverseDashStart(
   const reversed = (length - ((dashStart ?? 0) % length)) % length;
   return reversed === 0 ? undefined : reversed;
 }
+
+/**
+ * Converts a GeoStyler rotation into a Mapfile ANGLE, or an ANGLE into a GeoStyler rotation.
+ * GeoStyler rotates clockwise and MapServer rotates counter-clockwise, so the sign changes.
+ * The result is between -360 and 360, because MapServer does not load other values.
+ *
+ * @param {number} degrees The GeoStyler rotation or the ANGLE.
+ * @return {number} The other value.
+ */
+export function reverseRotation(degrees: number): number {
+  // 405 degrees is the same as 45 degrees.
+  const withinOneTurn = degrees % 360;
+  // Without this check, the result for 0 is -0.
+  return withinOneTurn === 0 ? 0 : -withinOneTurn;
+}

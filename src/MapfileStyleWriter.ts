@@ -20,6 +20,7 @@ import {
   ifAllowed,
   removeUndefined,
   reverseDashStart,
+  reverseRotation,
 } from './Useful';
 
 // Allowed values for line caps and joins in Mapfile.
@@ -175,9 +176,8 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
   // Only set WIDTH if there is an outline color.
   const width = outlinecolor ? strokeWidth : undefined;
 
-  // MapServer does not load a mapfile with an ANGLE above 360 or below -360.
-  const rotate = (asNumber(mark.rotate) ?? 0) % 360;
-  const angle = rotate ? -rotate : undefined;
+  // No ANGLE for a rotation of 0.
+  const angle = reverseRotation(asNumber(mark.rotate) ?? 0) || undefined;
 
   const offset = toMapfileOffset(mark.offset);
 

@@ -7,6 +7,7 @@ import {
   rgbRangeToHexArray,
   isHex,
   reverseDashStart,
+  reverseRotation,
 } from './Useful';
 import {
   Style,
@@ -432,6 +433,22 @@ function updateScaleDenominator(
 }
 
 /**
+ * Get the GeoStyler-Style rotation from an Mapfile ANGLE.
+ *
+ * @param {number | string | undefined} angle The Mapfile ANGLE. The parser gives it as a string.
+ * @return {number} The clockwise rotation, from 0 to 360 as GeoStyler defines it.
+ */
+function getRotationFromMapfileAngle(angle: number | string | undefined): number {
+  if (angle === undefined) {
+    return 0;
+  }
+
+  // reverseRotation gives a value between -360 and 360.
+  const rotation = reverseRotation(Number(angle));
+  return rotation < 0 ? rotation + 360 : rotation;
+}
+
+/**
  * Get the GeoStyler-Style MarkSymbolizer from an Mapfile STYLE
  *
  * @param {MapfileStyle} mapfileStyle The Mapfile Style Parameters
@@ -455,7 +472,7 @@ function getMarkSymbolizerFromMapfileStyle(mapfileStyle: MapfileStyle): MarkSymb
     markSymbolizer.radius = mapfileStyle.size / 2;
   }
 
-  markSymbolizer.rotate = mapfileStyle.angle ? Number(mapfileStyle.angle) : 0;
+  markSymbolizer.rotate = getRotationFromMapfileAngle(mapfileStyle.angle);
 
   if (mapfileStyle.outlinecolor) {
     markSymbolizer.strokeColor = isHex(mapfileStyle.outlinecolor)
@@ -527,7 +544,7 @@ function getIconSymbolizerFromMapfileStyle(mapfileStyle: MapfileStyle): IconSymb
   if (mapfileStyle.size) {
     iconSymbolizer.size = mapfileStyle.size;
   }
-  iconSymbolizer.rotate = mapfileStyle.angle ? Number(mapfileStyle.angle) : 0;
+  iconSymbolizer.rotate = getRotationFromMapfileAngle(mapfileStyle.angle);
 
   if (mapfileStyle.symbol.anchorpoint) {
     const anchorpoint: Array<number> = mapfileStyle.symbol.anchorpoint
@@ -566,7 +583,7 @@ function getTextSymbolizerFromMapfileStyle(
     textSymbolizer.label = labelParameters.text.replace('[', '{{').replace(']', '}}');
   }
 
-  textSymbolizer.rotate = labelParameters.angle ? Number(labelParameters.angle) : 0;
+  textSymbolizer.rotate = getRotationFromMapfileAngle(labelParameters.angle);
 
   if (labelParameters.offset) {
     const offset = labelParameters.offset.split(' ').map((a: string) => parseFloat(a));

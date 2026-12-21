@@ -19,7 +19,7 @@ const pointStyle: Style = {
       fillOpacity: 1,
       color: '#000000',
       radius: 4.25,
-      rotate: 360,
+      rotate: 0,
       opacity: 1,
     }],
   }]

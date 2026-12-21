@@ -9,7 +9,7 @@ const pointStyle: Style = {
       wellKnownName: 'circle',
       color: '#00FF00',
       radius: 7.5,
-      rotate: 360,
+      rotate: 0,
       fillOpacity: 1,
       opacity: 1,
       strokeColor: '#000000',
