@@ -56,6 +56,26 @@ describe('stringifyMapfileLayer', () => {
     );
   });
 
+  it('writes the source of the SYMBOL as a comment on the same line', () => {
+    const text = stringifyMapfileLayer({
+      classes: [
+        {
+          styles: [{ symbol: 'ttf_esri_11_0x21', symbolSource: 'ttf://esri_11#0x21' }],
+        },
+      ],
+    });
+    expect(text).toContain(
+      '      SYMBOL "ttf_esri_11_0x21"  # source: ttf://esri_11#0x21\n',
+    );
+  });
+
+  it('writes OPACITY after OFFSET', () => {
+    const text = stringifyMapfileLayer({
+      classes: [{ styles: [{ symbol: 'nodata16', offset: [2, -3], opacity: 50 }] }],
+    });
+    expect(text).toContain('      OFFSET 2 -3\n      OPACITY 50\n    END\n');
+  });
+
   it('writes no NAME when the name is undefined', () => {
     expect(stringifyMapfileLayer({ classes: [] })).toBe('LAYER\nEND\n');
   });

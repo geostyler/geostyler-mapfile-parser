@@ -1,5 +1,6 @@
 import {
   FillSymbolizer,
+  IconSymbolizer,
   LineSymbolizer,
   MarkSymbolizer,
   Rule,
@@ -12,7 +13,7 @@ import {
   MapfileLineJoin,
   MapfileLayerOutput,
   MapfileStyleOutput,
-  MapfileSymbolName,
+  MapfileShapeName,
 } from './mapfile2js/mapfileTypes';
 import {
   asNumber,
@@ -28,7 +29,7 @@ const CAPS: readonly MapfileLineCap[] = ['butt', 'round', 'square'];
 const JOINS: readonly MapfileLineJoin[] = ['bevel', 'round', 'miter'];
 
 // MapServer does not load a mapfile with a symbol name that is not in its symbol file.
-const SYMBOLS: readonly MapfileSymbolName[] = ['circle', 'square', 'triangle'];
+const SHAPES: readonly MapfileShapeName[] = ['circle', 'square', 'triangle'];
 
 // The default size of a mark in the SLD standard, in pixels.
 const DEFAULT_MARK_SIZE = 6;
@@ -66,7 +67,7 @@ export function ruleToMapfileClass(rule: Rule): MapfileClassOutput {
 
 /**
  * Converts a GeoStyler symbolizer into Mapfile STYLE objects.
- * For now, it converts only Fill, Line and Mark symbolizers. It skips the other kinds.
+ * For now, it converts only Fill, Line, Mark and Icon symbolizers. It skips the other kinds.
  *
  * @param {Symbolizer} symbolizer The GeoStyler symbolizer.
  * @return {MapfileStyleOutput[]} The STYLE objects. Empty for a kind that is not supported.
@@ -79,6 +80,10 @@ export function symbolizerToMapfileStyles(symbolizer: Symbolizer): MapfileStyleO
       return [lineToMapfileStyle(symbolizer)];
     case 'Mark': {
       const style = markToMapfileStyle(symbolizer);
+      return style ? [style] : [];
+    }
+    case 'Icon': {
+      const style = iconToMapfileStyle(symbolizer);
       return style ? [style] : [];
     }
     default:
@@ -146,7 +151,7 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
 
 /**
  * Converts a GeoStyler Mark symbolizer into one Mapfile STYLE object.
- * - The shape gives only the name of the symbol, not its definition.
+ * - The shape or the font character gives only the name of the symbol, not its definition.
  * - The size is the full height of the symbol, so it is twice the radius.
  * - Opacity is the product of the fill or stroke opacity and the overall opacity.
  * - A stroke with a width of 0 gives no outline.
@@ -156,7 +161,7 @@ export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
  * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the shape is not supported.
  */
 export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | undefined {
-  const symbol = ifAllowed(mark.wellKnownName, SYMBOLS);
+  const symbol = toMapfileSymbol(mark.wellKnownName);
   if (!symbol) {
     return undefined;
   }
@@ -176,12 +181,132 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput | u
   // Only set WIDTH if there is an outline color.
   const width = outlinecolor ? strokeWidth : undefined;
 
-  // No ANGLE for a rotation of 0.
-  const angle = reverseRotation(asNumber(mark.rotate) ?? 0) || undefined;
-
+  const angle = toMapfileAngle(mark.rotate);
   const offset = toMapfileOffset(mark.offset);
 
-  return removeUndefined({ color, outlinecolor, width, symbol, size, angle, offset });
+  return removeUndefined({
+    color,
+    outlinecolor,
+    width,
+    ...symbol,
+    size,
+    angle,
+    offset,
+  });
+}
+
+/**
+ * Converts a GeoStyler wellKnownName into a Mapfile SYMBOL name.
+ * - A shape keeps its name, for example `circle`.
+ * - A font character `ttf://<font>#0x<code>` gives the name `ttf_<font>_0x<code>` in `symbol`.
+ *   The original wellKnownName is returned in `symbolSource`, to be written as a comment.
+ *
+ * @param {string} wellKnownName The GeoStyler wellKnownName.
+ * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> | undefined} The SYMBOL name and its
+ *   source, or undefined when the shape is not supported.
+ */
+function toMapfileSymbol(
+  wellKnownName: string,
+): Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> | undefined {
+  const shape = ifAllowed(wellKnownName, SHAPES);
+  if (shape) {
+    return { symbol: shape };
+  }
+
+  const ttfMatch = /^ttf:\/\/(.+)#(0x[0-9a-f]+)$/i.exec(wellKnownName);
+  if (ttfMatch) {
+    const [, font, code] = ttfMatch;
+    const fontName = font.replace(/[^a-z0-9]/gi, '_');
+    return {
+      symbol: `ttf_${fontName}_${code.toLowerCase()}`,
+      symbolSource: wellKnownName,
+    };
+  }
+
+  return undefined;
+}
+
+/**
+ * Converts a GeoStyler Icon symbolizer into one Mapfile STYLE object.
+ * - The image gives only the name of the symbol, not its definition. See toMapfileImageSymbol.
+ * - The size is the height of the image. Without a size, MapServer uses the size of the image.
+ * - An icon has no color to carry an alpha, so its opacity becomes OPACITY, from 0 to 100.
+ *
+ * @param {IconSymbolizer} icon The GeoStyler Icon symbolizer.
+ * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the image is not a text.
+ */
+export function iconToMapfileStyle(icon: IconSymbolizer): MapfileStyleOutput | undefined {
+  // A GeoStyler function or a sprite is not supported yet.
+  const image = asString(icon.image);
+  if (!image) {
+    return undefined;
+  }
+
+  const opacity = asNumber(icon.opacity);
+
+  return removeUndefined({
+    ...toMapfileImageSymbol(image),
+    size: asNumber(icon.size),
+    angle: toMapfileAngle(icon.rotate),
+    offset: toMapfileOffset(icon.offset),
+    // No OPACITY for an opaque icon.
+    opacity:
+      opacity === undefined || opacity >= 1 ? undefined : Math.round(opacity * 100),
+  });
+}
+
+/**
+ * Converts a GeoStyler image into a Mapfile SYMBOL name and its source.
+ *
+ * | image                                 | symbol                 | symbolSource                          |
+ * |---------------------------------------|------------------------|---------------------------------------|
+ * | `etc/img/subcat_1_30px.png`           | `subcat_1_30px`        | `etc/img/subcat_1_30px.png`           |
+ * | `https://server/img/nodata16.png?v=2` | `nodata16`             | `https://server/img/nodata16.png?v=2` |
+ * | `data:image/png;base64,...`           | `embedded_image`       | `embedded image/png`                  |
+ * | `http://server/icons/`                | `http://server/icons/` | `http://server/icons/`                |
+ *
+ * - A path or a URL gives the file name without the folders, the extension, the query and the fragment.
+ * - An image embedded in the style as a data URI has no file name, so it gives `embedded_image`.
+ * - A URL with no file name keeps the whole URL as the name.
+ * The stringifier writes `symbolSource` as a comment after the SYMBOL name.
+ *
+ * @param {string} image The GeoStyler image: a path, a URL or a data URI.
+ * @return {Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'>} The SYMBOL name and its source.
+ */
+function toMapfileImageSymbol(
+  image: string,
+): Pick<MapfileStyleOutput, 'symbol' | 'symbolSource'> {
+  // For embedded image, `data:image/png;base64,...` gives `image/png`.
+  if (image.startsWith('data:')) {
+    const mimeType = image.slice('data:'.length).split(/[;,]/)[0];
+    return { symbol: 'embedded_image', symbolSource: `embedded ${mimeType}` };
+  }
+
+  // For a path or a URL, extract the file name without the extension.
+  const path = image.split(/[?#]/)[0];
+  const fileName = path.slice(
+    Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1,
+  );
+  const dotIndex = fileName.lastIndexOf('.');
+  const name = dotIndex > 0 ? fileName.slice(0, dotIndex) : fileName;
+
+  return { symbol: name || image, symbolSource: image };
+}
+
+/**
+ * Converts a GeoStyler rotation into a Mapfile ANGLE.
+ *
+ * @param {unknown} rotate The GeoStyler rotation, clockwise.
+ * @return {number | undefined} The ANGLE, counter-clockwise, or undefined for no rotation.
+ */
+function toMapfileAngle(rotate: unknown): number | undefined {
+  // A GeoStyler function is not supported yet.
+  const rotation = asNumber(rotate);
+  if (rotation === undefined) {
+    return undefined;
+  }
+  const angle = reverseRotation(rotation);
+  return angle === 0 ? undefined : angle;
 }
 
 /**

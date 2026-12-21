@@ -50,10 +50,11 @@ function stringifyStyle(style: MapfileStyleOutput): string[] {
     buildKeyValue('LINEJOIN', style.linejoin?.toUpperCase()),
     buildKeyValue('PATTERN', style.pattern && `${style.pattern.join(' ')} END`),
     buildKeyValue('INITIALGAP', style.initialgap),
-    buildKeyValue('SYMBOL', quote(style.symbol)),
+    buildKeyValue('SYMBOL', addComment(quote(style.symbol), style.symbolSource)),
     buildKeyValue('SIZE', style.size),
     buildKeyValue('ANGLE', style.angle),
     buildKeyValue('OFFSET', style.offset?.join(' ')),
+    buildKeyValue('OPACITY', style.opacity),
   ]);
 }
 
@@ -78,6 +79,20 @@ function buildKeyValue(
   value: string | number | undefined,
 ): string | undefined {
   return value === undefined ? undefined : `${keyword} ${value}`;
+}
+
+/**
+ * Adds a source comment after a value, for example `"circle"  # source: wkt://...`.
+ *
+ * @param {string | undefined} value The value of the keyword.
+ * @param {string | undefined} source The original value in the GeoStyler style.
+ * @return {string | undefined} The value with the comment, or the value alone when there is no source.
+ */
+function addComment(
+  value: string | undefined,
+  source: string | undefined,
+): string | undefined {
+  return value && source ? `${value}  # source: ${source}` : value;
 }
 
 /**

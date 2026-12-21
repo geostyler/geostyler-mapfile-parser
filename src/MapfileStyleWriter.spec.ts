@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   FillSymbolizer,
+  IconSymbolizer,
   LineSymbolizer,
   MarkSymbolizer,
   Rule,
   Style,
+  WellKnownName,
 } from 'geostyler-style';
 import {
   fillToMapfileStyle,
+  iconToMapfileStyle,
   lineToMapfileStyle,
   markToMapfileStyle,
   ruleToMapfileClass,
@@ -329,6 +332,111 @@ describe('MapfileStyleWriter', () => {
     ])('converts rotate $rotate to angle $angle', ({ rotate, angle }) => {
       const mark: MarkSymbolizer = { kind: 'Mark', wellKnownName: 'triangle', rotate };
       expect(markToMapfileStyle(mark)?.angle).toEqual(angle);
+    });
+
+    it.each<{ wellKnownName: WellKnownName; symbol: string }>([
+      {
+        wellKnownName: 'ttf://esri_11#0x21',
+        symbol: 'ttf_esri_11_0x21',
+      },
+      {
+        wellKnownName: 'ttf://ESRI Default Marker#0x21',
+        symbol: 'ttf_ESRI_Default_Marker_0x21',
+      },
+      {
+        wellKnownName: 'ttf://ESRI Oil, Gas, & Water#0xA1',
+        symbol: 'ttf_ESRI_Oil__Gas____Water_0xa1',
+      },
+    ])(
+      'converts the font character $wellKnownName to $symbol',
+      ({ wellKnownName, symbol }) => {
+        const mark: MarkSymbolizer = {
+          kind: 'Mark',
+          wellKnownName,
+          radius: 5,
+          color: '#000000',
+        };
+        expect(markToMapfileStyle(mark)).toEqual({
+          color: '#000000',
+          symbol,
+          symbolSource: wellKnownName,
+          size: 10,
+        });
+      },
+    );
+  });
+
+  describe('#iconToMapfileStyle', () => {
+    it.each([
+      {
+        image: 'etc/img/subcat_1_30px.png',
+        symbol: 'subcat_1_30px',
+        symbolSource: 'etc/img/subcat_1_30px.png',
+      },
+      {
+        image: 'https://data.geo.admin.ch/ch.meteoschweiz/images/nodata16.png?v=2',
+        symbol: 'nodata16',
+        symbolSource: 'https://data.geo.admin.ch/ch.meteoschweiz/images/nodata16.png?v=2',
+      },
+      {
+        image: 'C:\\Users\\me\\symbols\\park.svg',
+        symbol: 'park',
+        symbolSource: 'C:\\Users\\me\\symbols\\park.svg',
+      },
+    ])(
+      'converts the image $image to the symbol $symbol',
+      ({ image, symbol, symbolSource }) => {
+        const icon: IconSymbolizer = { kind: 'Icon', image };
+        expect(iconToMapfileStyle(icon)).toEqual({ symbol, symbolSource });
+      },
+    );
+
+    it('converts an embedded image to embedded_image', () => {
+      const icon: IconSymbolizer = {
+        kind: 'Icon',
+        image: 'data:image/png;base64,iVBORw0KGgo=',
+      };
+      expect(iconToMapfileStyle(icon)).toEqual({
+        symbol: 'embedded_image',
+        symbolSource: 'embedded image/png',
+      });
+    });
+
+    it('keeps the whole URL as the name when it has no file name', () => {
+      const icon: IconSymbolizer = { kind: 'Icon', image: 'http://server/icons/' };
+      expect(iconToMapfileStyle(icon)?.symbol).toBe('http://server/icons/');
+    });
+
+    it('converts the size, rotation, offset and opacity', () => {
+      const icon: IconSymbolizer = {
+        kind: 'Icon',
+        image: 'nodata16.png',
+        size: 16,
+        rotate: 90,
+        offset: [2, -3],
+        opacity: 0.5,
+      };
+      expect(iconToMapfileStyle(icon)).toEqual({
+        symbol: 'nodata16',
+        symbolSource: 'nodata16.png',
+        size: 16,
+        angle: -90,
+        offset: [2, -3],
+        opacity: 50,
+      });
+    });
+
+    it('writes no opacity for an opaque icon', () => {
+      const icon: IconSymbolizer = { kind: 'Icon', image: 'nodata16.png', opacity: 1 };
+      expect(iconToMapfileStyle(icon)).not.toHaveProperty('opacity');
+    });
+
+    it('writes no STYLE when the image is a GeoStyler function', () => {
+      const icon: IconSymbolizer = {
+        kind: 'Icon',
+        image: { name: 'property', args: ['icon_path'] },
+      };
+      expect(symbolizerToMapfileStyles(icon)).toEqual([]);
     });
   });
 });

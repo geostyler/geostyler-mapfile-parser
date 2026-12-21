@@ -216,7 +216,6 @@ export interface MapfileClassOutput {
 
 /**
  * The STYLE that the writer outputs.
- * A color is `#RRGGBB`, or `#RRGGBBAA` when it is transparent.
  */
 export interface MapfileStyleOutput {
   color?: string;
@@ -226,16 +225,18 @@ export interface MapfileStyleOutput {
   linejoin?: MapfileLineJoin;
   pattern?: number[];
   initialgap?: number;
-  symbol?: MapfileSymbolName;
+  symbol?: string;
+  symbolSource?: string; // The original symbol, written as a comment on the SYMBOL line.
   size?: number;
   angle?: number;
   offset?: [number, number];
+  opacity?: number;
 }
 
 /**
- * The SYMBOL names that the writer outputs. The symbol file of the mapfile must define them.
+ * The shape names that the writer outputs as SYMBOL.
  */
-export type MapfileSymbolName = 'circle' | 'square' | 'triangle';
+export type MapfileShapeName = 'circle' | 'square' | 'triangle';
 
 /**
  * The LINECAP values that the writer outputs.
