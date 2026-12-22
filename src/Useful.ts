@@ -152,3 +152,82 @@ export function isCross(points: number[]): boolean {
 
   return true;
 }
+
+/**
+ * Removes the keys with an undefined value, so that tests can compare objects with toEqual.
+ *
+ * @param {T} object The object.
+ * @return {T} The object without the undefined values.
+ */
+export function removeUndefined<T extends object>(object: T): T {
+  return Object.fromEntries(
+    Object.entries(object).filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
+/**
+ * Returns the value when it is one of the allowed literal strings.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @param {T[]} allowed The allowed values.
+ * @return {T | undefined} The value, or undefined when it is not allowed.
+ */
+export function ifAllowed<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+): T | undefined {
+  return allowed.includes(value as T) ? (value as T) : undefined;
+}
+
+/**
+ * Returns the value when it is a literal number. A GeoStyler function is not supported yet.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @return {number | undefined} The number.
+ */
+export function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * Returns the value when it is a literal string. A GeoStyler function is not supported yet.
+ *
+ * @param {unknown} value The GeoStyler value.
+ * @return {string | undefined} The string.
+ */
+export function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Converts a GeoStyler dashOffset into a Mapfile INITIALGAP, or an INITIALGAP into a dashOffset.
+ * dashOffset moves the dashes back to the start of the line. INITIALGAP moves them forward.
+ *
+ * @param {number | undefined} dashStart The dashOffset or the INITIALGAP.
+ * @param {number[]} pattern The lengths of the dashes and gaps.
+ * @return {number | undefined} The other value, or undefined when the dashes do not move.
+ */
+export function reverseDashStart(
+  dashStart: number | undefined,
+  pattern: number[],
+): number | undefined {
+  const length = pattern.reduce((sum, value) => sum + value, 0);
+  // Adding the length keeps the result positive. INITIALGAP cannot be negative.
+  const reversed = (length - ((dashStart ?? 0) % length)) % length;
+  return reversed === 0 ? undefined : reversed;
+}
+
+/**
+ * Converts a GeoStyler rotation into a Mapfile ANGLE, or an ANGLE into a GeoStyler rotation.
+ * GeoStyler rotates clockwise and MapServer rotates counter-clockwise, so the sign changes.
+ * The result is between -360 and 360, because MapServer does not load other values.
+ *
+ * @param {number} degrees The GeoStyler rotation or the ANGLE.
+ * @return {number} The other value.
+ */
+export function reverseRotation(degrees: number): number {
+  // 405 degrees is the same as 45 degrees.
+  const withinOneTurn = degrees % 360;
+  // Without this check, the result for 0 is -0.
+  return withinOneTurn === 0 ? 0 : -withinOneTurn;
+}

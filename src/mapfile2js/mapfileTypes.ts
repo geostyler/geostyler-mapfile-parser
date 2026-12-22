@@ -216,7 +216,6 @@ export interface MapfileClassOutput {
 
 /**
  * The STYLE that the writer outputs.
- * A color is `#RRGGBB`, or `#RRGGBBAA` when it is transparent.
  */
 export interface MapfileStyleOutput {
   color?: string;
@@ -224,6 +223,14 @@ export interface MapfileStyleOutput {
   width?: number;
   linecap?: MapfileLineCap;
   linejoin?: MapfileLineJoin;
+  pattern?: number[];
+  initialgap?: number;
+  symbol?: string;
+  symbolComment?: string; // Written as a comment on the SYMBOL line, for example `source: ttf://esri_11#0x21`.
+  size?: number;
+  angle?: number;
+  offset?: [number, number];
+  opacity?: number;
 }
 
 /**

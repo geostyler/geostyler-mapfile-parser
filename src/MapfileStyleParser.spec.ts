@@ -4,8 +4,6 @@ import { beforeEach, expect, it, describe } from 'vitest';
 import * as fs from 'fs';
 import MapfileStyleParser from './MapfileStyleParser';
 
-import { ComparisonFilter } from 'geostyler-style';
-
 import point_simple_point from '../data/styles/point_simple_point';
 import line_simple_line from '../data/styles/line_simple_line';
 import polygon_simple_polygon from '../data/styles/polygon_simple_polygon';
@@ -255,20 +253,73 @@ describe('MapfileStyleParser implements StyleParser', () => {
     });
   });
 
-  describe('#getFilterFromMapfileExpression', () => {
-    it('is defined', () => {
-      expect(styleParser.getFilterFromMapfileExpression).toBeDefined();
+  describe('warnings of a read', () => {
+    it.each(['readStyle', 'readMultiStyles'] as const)(
+      '%s returns only the warnings of the current read',
+      async (method) => {
+        const mapfile = fs.readFileSync('./data/mapfiles/point_simple_point.map', 'utf8');
+
+        // A wrong symbols path gives one warning for each read.
+        styleParser.symbolsPath = './missing.sym';
+        const { warnings: firstWarnings } = await styleParser[method](mapfile);
+        const { warnings: secondWarnings } = await styleParser[method](mapfile);
+
+        expect(firstWarnings).toEqual([
+          expect.stringContaining('No file found for symbolset path: ./missing.sym'),
+        ]);
+        expect(secondWarnings).toEqual(firstWarnings);
+      },
+    );
+  });
+
+  describe('#readStyle dash start', () => {
+    const readLine = async (styleLines: string) => {
+      const mapfile = `LAYER\nTYPE LINE\nCLASS\nSTYLE\n${styleLines}\nEND\nEND\nEND`;
+      const { output } = await styleParser.readStyle(mapfile);
+      return output?.rules[0].symbolizers[0];
+    };
+
+    it('converts INITIALGAP to the opposite dashOffset', async () => {
+      const line = await readLine('PATTERN 5 2 END\nINITIALGAP 6');
+      expect(line).toMatchObject({ dasharray: [5, 2], dashOffset: 1 });
     });
 
-    it('can parse simple expression', () => {
-      const mapfileExpression = '( "[attribute_name]" == "string_literal" )';
-      const geoStylerFilter =
-        styleParser.getFilterFromMapfileExpression(mapfileExpression);
-      expect(geoStylerFilter).toEqual([
-        '==',
-        'attribute_name',
-        'string_literal',
-      ] as ComparisonFilter);
+    it('sets no dashOffset without INITIALGAP or without PATTERN', async () => {
+      expect(await readLine('PATTERN 5 2 END')).not.toHaveProperty('dashOffset');
+      expect(await readLine('INITIALGAP 6')).not.toHaveProperty('dashOffset');
+    });
+  });
+
+  describe('#readStyle rotation', () => {
+    const readPoint = async (classLines: string) => {
+      const mapfile = `LAYER\nTYPE POINT\nCLASS\n${classLines}\nEND\nEND`;
+      const { output } = await styleParser.readStyle(mapfile);
+      return output?.rules[0].symbolizers[0];
+    };
+
+    it.each([
+      { kind: 'Mark', classLines: 'STYLE\nSYMBOL "circle"\nANGLE 30\nEND' },
+      { kind: 'Icon', classLines: 'STYLE\nSYMBOL "postal"\nANGLE 30\nEND' },
+      { kind: 'Text', classLines: 'LABEL\nTEXT "[name]"\nANGLE 30\nEND' },
+    ])(
+      'converts the counter-clockwise ANGLE to a clockwise rotate for a $kind',
+      async ({ kind, classLines }) => {
+        expect(await readPoint(classLines)).toMatchObject({ kind, rotate: 330 });
+      },
+    );
+
+    it.each([
+      { angle: 'AUTO', classLines: 'STYLE\nSYMBOL "circle"\nANGLE AUTO\nEND' },
+      { angle: '[rot]', classLines: 'STYLE\nSYMBOL "circle"\nANGLE [rot]\nEND' },
+      { angle: 'FOLLOW', classLines: 'LABEL\nTEXT "[name]"\nANGLE FOLLOW\nEND' },
+    ])('gives rotate 0 and a warning for ANGLE $angle', async ({ angle, classLines }) => {
+      const mapfile = `LAYER\nTYPE POINT\nCLASS\n${classLines}\nEND\nEND`;
+      const { output, warnings } = await styleParser.readStyle(mapfile);
+      expect(output?.rules[0].symbolizers[0]).toMatchObject({ rotate: 0 });
+      expect(warnings).toEqual([
+        `Cannot read the ANGLE ${angle}. Only a number is currently accepted. ` +
+          'The rotation is set to 0.',
+      ]);
     });
   });
 
@@ -283,6 +334,41 @@ describe('MapfileStyleParser implements StyleParser', () => {
         rules: [{ name: 'all', symbolizers: [{ kind: 'Fill', color: '#ff0000' }] }],
       });
       expect(output).toContain('COLOR "#FF0000"');
+    });
+
+    it('returns only the warnings of the current write', async () => {
+      const write = (color: string) =>
+        styleParser.writeStyle({
+          name: 'buildings',
+          rules: [{ name: 'all', symbolizers: [{ kind: 'Fill', color }] }],
+        });
+      const { warnings } = await write('red');
+      expect(warnings).toEqual([
+        'Cannot read the color "red" in Fill color. ' +
+          'Only the #RGB and #RRGGBB formats are currently accepted. ' +
+          'The default color is used instead.',
+      ]);
+      const { warnings: nextWarnings } = await write('#ff0000');
+      expect(nextWarnings).toEqual([]);
+    });
+
+    it('writes a dasharray and dashOffset that the reader reads back', async () => {
+      const { output } = await styleParser.writeStyle({
+        name: 'paths',
+        rules: [
+          {
+            name: 'all',
+            symbolizers: [{ kind: 'Line', dasharray: [5, 2], dashOffset: 1 }],
+          },
+        ],
+      });
+      // The writer does not write TYPE yet, and the reader needs it.
+      const mapfile = output!.replace('LAYER', 'LAYER\n  TYPE LINE');
+      const { output: style } = await styleParser.readStyle(mapfile);
+      expect(style?.rules[0].symbolizers[0]).toMatchObject({
+        dasharray: [5, 2],
+        dashOffset: 1,
+      });
     });
   });
 });
