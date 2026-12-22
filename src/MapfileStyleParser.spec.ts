@@ -253,6 +253,25 @@ describe('MapfileStyleParser implements StyleParser', () => {
     });
   });
 
+  describe('warnings of a read', () => {
+    it.each(['readStyle', 'readMultiStyles'] as const)(
+      '%s returns only the warnings of the current read',
+      async (method) => {
+        const mapfile = fs.readFileSync('./data/mapfiles/point_simple_point.map', 'utf8');
+
+        // A wrong symbols path gives one warning for each read.
+        styleParser.symbolsPath = './missing.sym';
+        const { warnings: firstWarnings } = await styleParser[method](mapfile);
+        const { warnings: secondWarnings } = await styleParser[method](mapfile);
+
+        expect(firstWarnings).toEqual([
+          expect.stringContaining('No file found for symbolset path: ./missing.sym'),
+        ]);
+        expect(secondWarnings).toEqual(firstWarnings);
+      },
+    );
+  });
+
   describe('#readStyle dash start', () => {
     const readLine = async (styleLines: string) => {
       const mapfile = `LAYER\nTYPE LINE\nCLASS\nSTYLE\n${styleLines}\nEND\nEND\nEND`;
@@ -288,6 +307,20 @@ describe('MapfileStyleParser implements StyleParser', () => {
         expect(await readPoint(classLines)).toMatchObject({ kind, rotate: 330 });
       },
     );
+
+    it.each([
+      { angle: 'AUTO', classLines: 'STYLE\nSYMBOL "circle"\nANGLE AUTO\nEND' },
+      { angle: '[rot]', classLines: 'STYLE\nSYMBOL "circle"\nANGLE [rot]\nEND' },
+      { angle: 'FOLLOW', classLines: 'LABEL\nTEXT "[name]"\nANGLE FOLLOW\nEND' },
+    ])('gives rotate 0 and a warning for ANGLE $angle', async ({ angle, classLines }) => {
+      const mapfile = `LAYER\nTYPE POINT\nCLASS\n${classLines}\nEND\nEND`;
+      const { output, warnings } = await styleParser.readStyle(mapfile);
+      expect(output?.rules[0].symbolizers[0]).toMatchObject({ rotate: 0 });
+      expect(warnings).toEqual([
+        `Cannot read the ANGLE ${angle}. Only a number is currently accepted. ` +
+          'The rotation is set to 0.',
+      ]);
+    });
   });
 
   describe('#writeStyle', () => {
@@ -301,6 +334,22 @@ describe('MapfileStyleParser implements StyleParser', () => {
         rules: [{ name: 'all', symbolizers: [{ kind: 'Fill', color: '#ff0000' }] }],
       });
       expect(output).toContain('COLOR "#FF0000"');
+    });
+
+    it('returns only the warnings of the current write', async () => {
+      const write = (color: string) =>
+        styleParser.writeStyle({
+          name: 'buildings',
+          rules: [{ name: 'all', symbolizers: [{ kind: 'Fill', color }] }],
+        });
+      const { warnings } = await write('red');
+      expect(warnings).toEqual([
+        'Cannot read the color "red" in Fill color. ' +
+          'Only the #RGB and #RRGGBB formats are currently accepted. ' +
+          'The default color is used instead.',
+      ]);
+      const { warnings: nextWarnings } = await write('#ff0000');
+      expect(nextWarnings).toEqual([]);
     });
 
     it('writes a dasharray and dashOffset that the reader reads back', async () => {

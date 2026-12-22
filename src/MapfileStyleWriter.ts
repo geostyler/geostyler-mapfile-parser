@@ -1,4 +1,5 @@
 import {
+  Expression,
   FillSymbolizer,
   IconSymbolizer,
   LineSymbolizer,
@@ -15,6 +16,7 @@ import {
   MapfileStyleOutput,
 } from './mapfile2js/mapfileTypes';
 import {
+  WARNINGS,
   asNumber,
   asString,
   ifAllowed,
@@ -32,6 +34,9 @@ const DEFAULT_MARK_SIZE = 6;
 
 // MapServer does not load a mapfile with a longer PATTERN for dash arrays.
 const MAX_DASH_PATTERN_LENGTH = 10;
+
+// The color to use when the writer cannot read a color.
+const DEFAULT_COLOR = '#000000';
 
 /**
  * Converts a GeoStyler Style into one Mapfile LAYER object.
@@ -97,16 +102,22 @@ export function symbolizerToMapfileStyles(symbolizer: Symbolizer): MapfileStyleO
 export function fillToMapfileStyle(fill: FillSymbolizer): MapfileStyleOutput {
   const opacity = asNumber(fill.opacity);
   const fillOpacity = asNumber(fill.fillOpacity);
-  const color = toMapfileColor(asString(fill.color), [opacity, fillOpacity]);
+  const color = toMapfileColor(fill.color, [opacity, fillOpacity], 'Fill color');
   const outlineWidth = asNumber(fill.outlineWidth);
 
-  let outlineHex = asString(fill.outlineColor);
-  if (!outlineHex && outlineWidth) {
-    outlineHex = asString(fill.color);
+  let outlineSource = 'Fill outlineColor';
+  let outlineColor = fill.outlineColor;
+  if (!outlineColor && outlineWidth) {
+    outlineSource = 'Fill color';
+    outlineColor = fill.color;
   }
 
   const outlineOpacity = asNumber(fill.outlineOpacity);
-  const outlinecolor = toMapfileColor(outlineHex, [opacity, outlineOpacity]);
+  const outlinecolor = toMapfileColor(
+    outlineColor,
+    [opacity, outlineOpacity],
+    outlineSource,
+  );
 
   // Only set WIDTH, LINECAP and LINEJOIN if there is an outline color.
   const hasOutline = outlinecolor !== undefined;
@@ -122,6 +133,7 @@ export function fillToMapfileStyle(fill: FillSymbolizer): MapfileStyleOutput {
 /**
  * Converts a GeoStyler Line symbolizer into one Mapfile STYLE object.
  * - linecap and linejoin default to butt and miter.
+ * - A line without a color is black, because MapServer does not draw a line without a color.
  * - The dash start is written only when there is a dash pattern.
  * - Graphic strokes are not yet supported and will be ignored.
  *
@@ -131,8 +143,13 @@ export function fillToMapfileStyle(fill: FillSymbolizer): MapfileStyleOutput {
 export function lineToMapfileStyle(line: LineSymbolizer): MapfileStyleOutput {
   const pattern = toMapfilePattern(line.dasharray);
 
+  if (line.color === undefined) {
+    WARNINGS.push('Line color: no color is set. The default color is used instead.');
+  }
+  const lineColor = line.color ?? DEFAULT_COLOR;
+
   return removeUndefined({
-    color: toMapfileColor(asString(line.color), [asNumber(line.opacity)]),
+    color: toMapfileColor(lineColor, [asNumber(line.opacity)], 'Line color'),
     width: asNumber(line.width),
     linecap: ifAllowed(line.cap, CAPS) ?? 'butt',
     linejoin: ifAllowed(line.join, JOINS) ?? 'miter',
@@ -162,12 +179,16 @@ export function markToMapfileStyle(mark: MarkSymbolizer): MapfileStyleOutput {
 
   const opacity = asNumber(mark.opacity);
   const fillOpacity = asNumber(mark.fillOpacity);
-  const color = toMapfileColor(asString(mark.color), [opacity, fillOpacity]);
+  const color = toMapfileColor(mark.color, [opacity, fillOpacity], 'Mark color');
 
   const strokeWidth = asNumber(mark.strokeWidth);
   const strokeOpacity = asNumber(mark.strokeOpacity);
-  const strokeColor = strokeWidth === 0 ? undefined : asString(mark.strokeColor);
-  const outlinecolor = toMapfileColor(strokeColor, [opacity, strokeOpacity]);
+  const strokeColor = strokeWidth === 0 ? undefined : mark.strokeColor;
+  const outlinecolor = toMapfileColor(
+    strokeColor,
+    [opacity, strokeOpacity],
+    'Mark strokeColor',
+  );
 
   // Only set WIDTH if there is an outline color.
   const width = outlinecolor ? strokeWidth : undefined;
@@ -222,15 +243,24 @@ function toMapfileSymbol(
 /**
  * Converts a GeoStyler Icon symbolizer into one Mapfile STYLE object.
  * - The image gives only the name of the symbol, not its definition.
+ * - An image that the writer cannot read gives no STYLE and a warning.
  * - An icon has no color to carry an alpha, so its opacity becomes OPACITY, from 0 to 100.
  *
  * @param {IconSymbolizer} icon The GeoStyler Icon symbolizer.
  * @return {MapfileStyleOutput | undefined} The STYLE object, or undefined when the image is not a text.
  */
 export function iconToMapfileStyle(icon: IconSymbolizer): MapfileStyleOutput | undefined {
+  if (!icon.image) {
+    return undefined;
+  }
+
   // A GeoStyler function or a sprite is not supported yet.
   const image = asString(icon.image);
-  if (!image) {
+  if (image === undefined) {
+    WARNINGS.push(
+      `Cannot read the image ${JSON.stringify(icon.image)} in Icon image. ` +
+        'Only a file path, a URL or a data URI is currently accepted. The icon is not written.',
+    );
     return undefined;
   }
 
@@ -348,21 +378,34 @@ function toMapfilePattern(dasharray: unknown[] | undefined): number[] | undefine
 }
 
 /**
- * Converts a GeoStyler hex color and opacities into a Mapfile color.
+ * Converts a GeoStyler color and opacities into a Mapfile color.
  * The alpha is the product of the opacities.
  * With no transparency, it returns `#RRGGBB`. Otherwise it returns `#RRGGBBAA`.
+ * A color that it cannot read, for example a GeoStyler function, gives black and a warning.
  *
- * @param {string} hex The color in the form `#RRGGBB`.
+ * @param {Expression<string>} color The color in the form `#RGB` or `#RRGGBB`.
  * @param {number[]} opacities The symbolizer opacity and the part opacity, for example fillOpacity.
- * @return {string | undefined} The Mapfile color, or undefined when hex is not `#RRGGBB`.
+ * @param {string} source The symbolizer and the property of the color, for the warning.
+ * @return {string | undefined} The Mapfile color, or undefined when there is no color.
  */
 export function toMapfileColor(
-  hex: string | undefined,
+  color: Expression<string> | undefined,
   opacities: [number | undefined, (number | undefined)?],
+  source: string,
 ): string | undefined {
-  if (hex === undefined || !/^#[0-9a-f]{6}$/i.test(hex)) {
+  if (color === undefined) {
     return undefined;
   }
+
+  let hex = toLongHex(color);
+  if (hex === undefined) {
+    WARNINGS.push(
+      `Cannot read the color ${JSON.stringify(color)} in ${source}. ` +
+        'Only the #RGB and #RRGGBB formats are currently accepted. The default color is used instead.',
+    );
+    hex = DEFAULT_COLOR;
+  }
+
   // A missing opacity counts as 1 (opaque).
   const alpha = (opacities[0] ?? 1) * (opacities[1] ?? 1);
   const alphaByte = Math.round(Math.min(Math.max(alpha, 0), 1) * 255);
@@ -371,4 +414,24 @@ export function toMapfileColor(
   }
   const alphaHex = alphaByte.toString(16).padStart(2, '0');
   return `${hex}${alphaHex}`.toUpperCase();
+}
+
+/**
+ * Gives a hex color in the form `#RRGGBB`.
+ *
+ * @param {Expression<string>} color The GeoStyler color.
+ * @return {string | undefined} The hex color, or undefined when color is not `#RGB` or `#RRGGBB`.
+ */
+function toLongHex(color: Expression<string>): string | undefined {
+  if (typeof color !== 'string') {
+    return undefined;
+  }
+  if (/^#[0-9a-f]{6}$/i.test(color)) {
+    return color;
+  }
+  // The short form #RGB repeats each digit: #F00 is #FF0000.
+  if (/^#[0-9a-f]{3}$/i.test(color)) {
+    return color.replace(/[0-9a-f]/gi, '$&$&');
+  }
+  return undefined;
 }

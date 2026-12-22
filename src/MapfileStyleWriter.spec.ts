@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  Expression,
   FillSymbolizer,
   IconSymbolizer,
   LineSymbolizer,
@@ -16,9 +17,53 @@ import {
   ruleToMapfileClass,
   styleToMapfileLayer,
   symbolizerToMapfileStyles,
+  toMapfileColor,
 } from './MapfileStyleWriter';
+import { WARNINGS } from './Useful';
 
 describe('MapfileStyleWriter', () => {
+  beforeEach(() => {
+    WARNINGS.length = 0;
+  });
+
+  describe('#toMapfileColor', () => {
+    it.each([
+      { hex: '#ff0000', opacity: undefined, color: '#FF0000' },
+      { hex: '#f0a', opacity: undefined, color: '#FF00AA' },
+      { hex: '#f0a', opacity: 0.5, color: '#FF00AA80' },
+    ])('converts $hex with opacity $opacity to $color', ({ hex, opacity, color }) => {
+      expect(toMapfileColor(hex, [opacity], 'Fill color')).toBe(color);
+      expect(WARNINGS).toEqual([]);
+    });
+
+    it.each(['red', 'rgb(255, 0, 0)', '#ff00', '#ff000080', 'ff0000'])(
+      'gives black and a warning for %s',
+      (color) => {
+        expect(toMapfileColor(color, [1], 'Mark strokeColor')).toBe('#000000');
+        expect(WARNINGS).toEqual([
+          `Cannot read the color "${color}" in Mark strokeColor. ` +
+            'Only the #RGB and #RRGGBB formats are currently accepted. ' +
+            'The default color is used instead.',
+        ]);
+      },
+    );
+
+    it('gives black and a warning for a GeoStyler function, and keeps the opacity', () => {
+      const color: Expression<string> = { name: 'property', args: ['color'] };
+      expect(toMapfileColor(color, [0.5], 'Fill color')).toBe('#00000080');
+      expect(WARNINGS).toEqual([
+        'Cannot read the color {"name":"property","args":["color"]} in Fill color. ' +
+          'Only the #RGB and #RRGGBB formats are currently accepted. ' +
+          'The default color is used instead.',
+      ]);
+    });
+
+    it('gives no color and no warning when there is no color', () => {
+      expect(toMapfileColor(undefined, [1], 'Fill color')).toBeUndefined();
+      expect(WARNINGS).toEqual([]);
+    });
+  });
+
   describe('#styleToMapfileLayer', () => {
     it('converts a style into a LAYER with one CLASS and one STYLE', () => {
       const style: Style = {
@@ -159,6 +204,14 @@ describe('MapfileStyleWriter', () => {
       });
     });
 
+    it('writes a black line and a warning when there is no color', () => {
+      const line: LineSymbolizer = { kind: 'Line', width: 2, opacity: 0.5 };
+      expect(lineToMapfileStyle(line).color).toBe('#00000080');
+      expect(WARNINGS).toEqual([
+        'Line color: no color is set. The default color is used instead.',
+      ]);
+    });
+
     it('writes the cap and join of the style', () => {
       const line: LineSymbolizer = {
         kind: 'Line',
@@ -174,8 +227,9 @@ describe('MapfileStyleWriter', () => {
     });
 
     it('converts the dasharray to the pattern', () => {
-      const line: LineSymbolizer = { kind: 'Line', dasharray: [5, 2] };
+      const line: LineSymbolizer = { kind: 'Line', color: '#ff0000', dasharray: [5, 2] };
       expect(lineToMapfileStyle(line)).toEqual({
+        color: '#FF0000',
         linecap: 'butt',
         linejoin: 'miter',
         pattern: [5, 2],
@@ -454,12 +508,24 @@ describe('MapfileStyleWriter', () => {
       expect(iconToMapfileStyle(icon)).not.toHaveProperty('opacity');
     });
 
-    it('writes no STYLE when the image is a GeoStyler function', () => {
-      const icon: IconSymbolizer = {
-        kind: 'Icon',
-        image: { name: 'property', args: ['icon_path'] },
-      };
-      expect(symbolizerToMapfileStyles(icon)).toEqual([]);
+    it.each<{ kind: string; image: IconSymbolizer['image'] }>([
+      { kind: 'GeoStyler function', image: { name: 'property', args: ['icon_path'] } },
+      {
+        kind: 'sprite',
+        image: { source: 'sprite.png', position: [0, 0], size: [16, 16] },
+      },
+    ])('writes no STYLE and a warning when the image is a $kind', ({ image }) => {
+      expect(symbolizerToMapfileStyles({ kind: 'Icon', image })).toEqual([]);
+      expect(WARNINGS).toEqual([
+        `Cannot read the image ${JSON.stringify(image)} in Icon image. ` +
+          'Only a file path, a URL or a data URI is currently accepted. ' +
+          'The icon is not written.',
+      ]);
+    });
+
+    it('writes no STYLE and no warning when there is no image', () => {
+      expect(symbolizerToMapfileStyles({ kind: 'Icon' })).toEqual([]);
+      expect(WARNINGS).toEqual([]);
     });
   });
 });

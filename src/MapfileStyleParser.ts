@@ -76,6 +76,8 @@ export class MapfileStyleParser implements StyleParser<string> {
   readStyle(mapfileString: string): Promise<ReadStyleResult> {
     return new Promise<ReadStyleResult>((resolve) => {
       try {
+        // Start with an empty list, because all reads and writes share it.
+        WARNINGS.length = 0;
         const mapfile: Mapfile = parseMapfile(mapfileString, this.symbolsPath);
         const mapfileLayers = mapfile.map.layers || [];
         if (mapfileLayers.length > 1) {
@@ -86,7 +88,7 @@ export class MapfileStyleParser implements StyleParser<string> {
         const geoStylerStyle: Style = mapfileLayerToGeoStylerStyle(mapfileLayers[0]);
         resolve({
           output: geoStylerStyle,
-          warnings: WARNINGS,
+          warnings: [...WARNINGS],
         });
       } catch (error) {
         resolve({
@@ -105,6 +107,8 @@ export class MapfileStyleParser implements StyleParser<string> {
   readMultiStyles(mapfileString: string): Promise<ReadStyleMultiResult> {
     return new Promise<ReadStyleMultiResult>((resolve) => {
       try {
+        // Start with an empty list, because all reads and writes share it.
+        WARNINGS.length = 0;
         const mapfile: Mapfile = parseMapfile(mapfileString, this.symbolsPath);
         const mapfileLayers = mapfile.map.layers || [];
         const geoStylerStyles: Style[] = mapfileLayers.map((layer: any) => {
@@ -112,6 +116,7 @@ export class MapfileStyleParser implements StyleParser<string> {
         });
         resolve({
           output: geoStylerStyles,
+          warnings: [...WARNINGS],
         });
       } catch (error) {
         resolve({
@@ -132,10 +137,13 @@ export class MapfileStyleParser implements StyleParser<string> {
   writeStyle(geoStylerStyle: Style): Promise<WriteStyleResult<string>> {
     return new Promise<WriteStyleResult<string>>((resolve) => {
       try {
+        // Start with an empty list, because all reads and writes share it.
+        WARNINGS.length = 0;
         const mapfileLayer = styleToMapfileLayer(geoStylerStyle);
         const mapfileString = stringifyMapfileLayer(mapfileLayer);
         resolve({
           output: mapfileString,
+          warnings: [...WARNINGS],
         });
       } catch (error) {
         resolve({

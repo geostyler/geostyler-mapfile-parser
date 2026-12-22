@@ -434,6 +434,7 @@ function updateScaleDenominator(
 
 /**
  * Get the GeoStyler-Style rotation from an Mapfile ANGLE.
+ * An ANGLE that is not a number, for example AUTO, gives 0 and a warning.
  *
  * @param {number | string | undefined} angle The Mapfile ANGLE. The parser gives it as a string.
  * @return {number} The clockwise rotation, from 0 to 360 as GeoStyler defines it.
@@ -443,8 +444,17 @@ function getRotationFromMapfileAngle(angle: number | string | undefined): number
     return 0;
   }
 
+  // An ANGLE can also be AUTO, AUTO2, FOLLOW or an [attribute].
+  const degrees = Number(angle);
+  if (Number.isNaN(degrees)) {
+    WARNINGS.push(
+      `Cannot read the ANGLE ${angle}. Only a number is currently accepted. The rotation is set to 0.`,
+    );
+    return 0;
+  }
+
   // reverseRotation gives a value between -360 and 360.
-  const rotation = reverseRotation(Number(angle));
+  const rotation = reverseRotation(degrees);
   return rotation < 0 ? rotation + 360 : rotation;
 }
 
